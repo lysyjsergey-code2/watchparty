@@ -65,6 +65,14 @@ function body(req) {
   });
 }
 const rooms = new Map();
+// Спільний улюбленець кімнати: ситість і любов повільно зменшуються з часом
+function petState(room) {
+  const p = room.pet, now = Date.now(), dt = (now - p.ts) / 60000;
+  p.food = Math.max(0, p.food - dt * 1);
+  p.love = Math.max(0, p.love - dt * 0.5);
+  p.ts = now;
+  return { name: p.name, love: Math.round(p.love), food: Math.round(p.food) };
+}
 function newCode() {
   const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c;
   do { c = Array.from({ length: 5 }, () => a[crypto.randomInt(a.length)]).join(""); } while (rooms.has(c));
@@ -111,7 +119,7 @@ const server = http.createServer(async (req, res) => {
       const who = verify((req.headers.authorization || "").replace("Bearer ", ""));
       if (!who) return json(res, 401, { error: "Сесія закінчилась. Увійди знову." });
       const code = newCode();
-      rooms.set(code, { clients: new Map(), video: null, queue: [], created: Date.now() });
+      rooms.set(code, { clients: new Map(), video: null, queue: [], pet: { name: "Мурчик", love: 60, food: 70, ts: Date.now() }, created: Date.now() });
       setTimeout(() => { const r = rooms.get(code); if (r && !r.clients.size) rooms.delete(code); }, 10 * 60e3);
       return json(res, 200, { code });
     }
@@ -144,7 +152,7 @@ wss.on("connection", (ws, req) => {
     video = { ...room.video };
     if (video.playing) video.time += (Date.now() - video.ts) / 1000;
   }
-  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue });
+  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petState(room) });
   others(room, me, { t: "join", id: me.id, name: me.name });
 
   ws.on("message", (raw) => {
@@ -165,6 +173,23 @@ wss.on("connection", (ws, req) => {
       room.video = { id, playing: true, time: 0, ts: Date.now() };
       all(room, { t: "load", id, play: true, from: me.name });
       all(room, { t: "queue", q: room.queue });
+    } else if (m.t === "pet" && ["pet", "feed", "play"].includes(m.act)) {
+      if (Date.now() - (me.lastPet || 0) < 400) return;
+      me.lastPet = Date.now();
+      petState(room);
+      const p = room.pet; let act = m.act;
+      if (act === "pet") p.love = Math.min(100, p.love + 8);
+      else if (act === "play") { p.love = Math.min(100, p.love + 10); p.food = Math.max(0, p.food - 4); }
+      else if (p.food > 95) act = "full";
+      else p.food = Math.min(100, p.food + 25);
+      all(room, { t: "pet", pet: petState(room), act, from: me.name });
+    } else if (m.t === "petname" && typeof m.name === "string") {
+      const n = m.name.replace(/[<>]/g, "").trim().slice(0, 16);
+      if (n) { room.pet.name = n; all(room, { t: "pet", pet: petState(room), act: "rename", from: me.name }); }
+    } else if (m.t === "petget") {
+      send(me, { t: "pet", pet: petState(room), act: "sync", from: "" });
+    } else if (m.t === "hug") {
+      others(room, me, { t: "hug", from: me.name });
     } else if (m.t === "state" && room.video) {
       room.video.playing = !!m.playing; room.video.time = num(m.time); room.video.ts = Date.now();
       others(room, me, { t: "state", playing: !!m.playing, time: num(m.time), why: String(m.why || "").slice(0, 8), from: me.name });

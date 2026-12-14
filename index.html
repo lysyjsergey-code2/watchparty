@@ -43,7 +43,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .emojis button{flex:1;background:var(--card);border:1px solid var(--line);font-size:22px;padding:9px 0;border-radius:14px}
 .emojis button:hover{background:var(--card2);transform:translateY(-2px);filter:none}
 .emojis button:active{transform:scale(1.18)}
-.tools{display:flex;gap:8px;margin:10px 0}.tools button{flex:1;font-size:14px;padding:11px 6px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.tools button{flex:1 1 140px;font-size:14px;padding:11px 6px}
 #qbox{margin:8px 0}#qlist{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .qi{position:relative;flex:0 0 auto}.qi img{width:96px;height:54px;object-fit:cover;border-radius:10px;display:block;background:#000;border:1px solid var(--line)}
 .qi button{position:absolute;top:3px;right:3px;padding:0 6px;font-size:14px;background:rgba(0,0,0,.65);color:#fff;border-radius:99px}
@@ -53,9 +53,33 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 #log .mine{text-align:right}#log .mine b{color:#b9b0c9}
 #log .sys{color:var(--muted);font-size:12.5px;text-align:center}
 #log .big{font-size:26px;line-height:1.2}
+.pet{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:12px 0}
+.petface{position:relative;width:76px;height:76px;border-radius:50%;background:var(--card2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:44px;line-height:1}
+#petem{display:inline-block;animation:breathe 3.6s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.07) translateY(-2px)}}
+.petface.a-pet #petem{animation:hop .6s}
+.petface.a-feed #petem{animation:chew .7s}
+.petface.a-play #petem{animation:spin .8s}
+.petface.a-full #petem{animation:shake .5s}
+@keyframes hop{30%{transform:translateY(-12px) scale(1.12)}60%{transform:translateY(0)}80%{transform:translateY(-4px)}}
+@keyframes chew{25%{transform:scale(1.12,.9)}50%{transform:scale(.92,1.08)}75%{transform:scale(1.1,.92)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.bubble{position:absolute;bottom:100%;left:0;margin-bottom:8px;background:#f3eef7;color:#1a1420;padding:7px 11px;border-radius:12px;font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 8px 22px rgba(0,0,0,.45);z-index:5}
+.petinfo{min-width:0}
+.petname{background:none;border:0;color:var(--text);padding:0 0 6px;font-size:16px;font-weight:650;font-family:"Iowan Old Style",Georgia,serif;cursor:pointer;text-align:left}
+.petname:hover{background:none;filter:none;color:var(--accent)}
+.bar{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:5px}
+.bar i{flex:1;height:7px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;display:block}
+.bar b{display:block;height:100%;width:50%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:99px;transition:width .6s}
+.bar.food b{background:linear-gradient(90deg,#d9a557,#f1d08f)}
+.petbtns{grid-column:1/-1;display:flex;gap:8px}
+.petbtns button{flex:1;font-size:13.5px;padding:10px 4px}
+.glow{position:fixed;inset:0;pointer-events:none;z-index:40;background:radial-gradient(circle at 50% 60%,rgba(230,169,184,.38),transparent 65%);animation:glow 1.8s ease-out forwards}
+@keyframes glow{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
 .float{position:fixed;bottom:25%;font-size:44px;pointer-events:none;animation:up 2.6s ease-out forwards;z-index:50}
 @keyframes up{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translateY(-55vh) scale(1.3);opacity:0}}
-@media (prefers-reduced-motion:reduce){.float{animation-duration:.01s}button,#toast{transition:none}}
+@media (prefers-reduced-motion:reduce){#petem,.petface #petem{animation:none!important}.glow,.float{animation-duration:.01s}button,#toast{transition:none}}
 </style>
 </head>
 <body>
@@ -83,9 +107,16 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
  <div class="top"><div><b>Кімната <span id="rc"></span></b><div class="who" id="who"></div></div><div class="row"><button class="ghost" id="inv">🔗 Запросити</button><button class="ghost" id="leave">Вийти</button></div></div>
  <div class="row"><input id="url" placeholder="Встав посилання на YouTube" inputmode="url"><button id="go">▶</button><button class="ghost" id="addq" title="Додати в чергу">➕</button></div>
  <div class="player" id="player"><div class="empty">Встав посилання на відео. Пауза, старт і перемотка синхронізуються в усіх.</div></div>
+<div class="pet">
+  <div class="petface" id="petface"><span id="petem">🐱</span><div class="bubble" id="bubble" hidden></div></div>
+  <div class="petinfo"><button class="petname" id="petname" title="Натисни, щоб перейменувати">Мурчик ✏️</button>
+   <div class="bar"><span>❤️</span><i><b id="lovebar"></b></i></div>
+   <div class="bar food"><span>🍖</span><i><b id="foodbar"></b></i></div></div>
+  <div class="petbtns"><button class="ghost" data-act="pet">🤲 Погладити</button><button class="ghost" data-act="feed">🍖 Нагодувати</button><button class="ghost" data-act="play">🧶 Пограти</button></div>
+ </div>
  <div id="qbox" hidden><div class="who" style="margin-bottom:6px">Черга <button class="ghost" id="skip" style="padding:4px 10px;font-size:13px;margin-left:8px">⏭ Далі</button></div><div id="qlist"></div></div>
  <div class="emojis" id="emojis"></div>
- <div class="tools"><button class="ghost" id="sync">🔄 Синхронізувати</button><button class="ghost" id="mic">🎤 Мікрофон вимкнено</button></div>
+ <div class="tools"><button class="ghost" id="sync">🔄 Синхронізувати</button><button class="ghost" id="hug">🤗 Обійми</button><button class="ghost" id="mic">🎤 Мікрофон вимкнено</button></div>
  <div id="log"></div>
  <div class="row"><input id="msg" placeholder="Повідомлення…" maxlength="300"><button id="send">➤</button></div>
 </section>
@@ -160,17 +191,40 @@ function connect(){
 function who(){var n=Object.keys(peers).map(function(k){return peers[k]});$("who").textContent="Тут: ти"+(n.length?", "+n.join(", "):" (поки сам/сама — надішли запрошення)")}
 
 function onMsg(m){
- if(m.t==="welcome"){myId=m.you;peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();sys("Ти в кімнаті 🎉");renderQ(m.queue||[]);if(m.video){loadVideo(m.video.id);setTimeout(function(){applyRemote(m.video)},2500)}}
+ if(m.t==="welcome"){myId=m.you;peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();sys("Ти в кімнаті 🎉");renderQ(m.queue||[]);if(m.pet){pet=m.pet;renderPet()}if(m.video){loadVideo(m.video.id);setTimeout(function(){applyRemote(m.video)},2500)}}
  else if(m.t==="join"){peers[m.id]=m.name;who();sys(m.name+" приєднався(-лась) 👋");callPeer(m.id)}
  else if(m.t==="leave"){delete peers[m.id];who();sys(m.name+" вийшов(-ла)");closePeer(m.id)}
  else if(m.t==="load"){loadVideo(m.id);sys(m.play?"Наступне відео з черги ⏭":m.from+" вибрав(-ла) відео 🎬");if(m.play)setTimeout(function(){applyRemote({playing:true,time:0})},2500)}
  else if(m.t==="queue"){renderQ(m.q);if(m.note)sys(m.note)}
+ else if(m.t==="pet"){onPet(m)}
+ else if(m.t==="hug"){glow();burst("🤗");toast("🤗 "+m.from+" тебе обіймає");sys(m.from+" надіслав(-ла) обійми 🤗")}
  else if(m.t==="error2"){err("Не вдалося",m.msg)}
  else if(m.t==="state"){applyRemote(m);sys((m.why==="pause"?"⏸ ":m.why==="play"?"▶️ ":"⏩ ")+m.from+(m.why==="pause"?" поставив(-ла) на паузу":m.why==="play"?" запустив(-ла)":" перемотав(-ла)"))}
- else if(m.t==="emoji"){burst(m.e);line("big"+(m.from===myName?" mine":""),m.from,m.e)}
+ else if(m.t==="emoji"){burst(m.e);if(m.e==="❤️"||m.e==="🥰")flashPet("😻");line("big"+(m.from===myName?" mine":""),m.from,m.e)}
  else if(m.t==="chat"){line(m.from===myName?"mine":"",m.from,m.text)}
  else if(m.t==="rtc"){handleRtc(m.from,m.data)}
 }
+
+// ---------- Улюбленець і обійми ----------
+var pet={name:"Мурчик",love:60,food:70},petFlash=null,bubT=null,flashT=null;
+function renderPet(){var em=petFlash||(pet.food<25?"😿":pet.love>=80?"😻":"🐱");$("petem").textContent=em;$("petname").textContent=pet.name+" ✏️";$("lovebar").style.width=pet.love+"%";$("foodbar").style.width=pet.food+"%"}
+function say(t){var b=$("bubble");b.textContent=t;b.hidden=false;clearTimeout(bubT);bubT=setTimeout(function(){b.hidden=true},3500)}
+function petAnim(a){var f=$("petface");f.className="petface";void f.offsetWidth;f.className="petface a-"+a}
+function glow(){var g=document.createElement("div");g.className="glow";document.body.appendChild(g);setTimeout(function(){g.remove()},1900)}
+function flashPet(e){petFlash=e;renderPet();clearTimeout(flashT);flashT=setTimeout(function(){petFlash=null;renderPet()},2500)}
+function onPet(m){
+ pet=m.pet;renderPet();
+ if(m.act==="sync")return;
+ var say1={pet:"Мурр… 💗",feed:"Ням-ням! 🍖",play:"Ура, граємось! 🧶",full:"Я вже наївся 😸",rename:"Тепер я "+pet.name+" ✨"}[m.act];
+ petAnim(m.act==="rename"?"pet":m.act);if(say1)say(say1);
+ if(m.act==="pet")burst("💗");
+ var verb={pet:"погладжує",feed:"годує",play:"грається з",full:"пропонує їжу",rename:"перейменував(-ла)"}[m.act];
+ if(verb&&m.from)sys(m.from+" "+verb+" "+(m.act==="rename"?"улюбленця":pet.name));
+}
+Array.prototype.forEach.call(document.querySelectorAll("[data-act]"),function(b){b.onclick=function(){if(!ws||ws.readyState!==1){err("Немає звʼязку","Улюбленець відповість, коли зʼєднання з сервером відновиться.");return}wsend({t:"pet",act:b.getAttribute("data-act")})}});
+$("petname").onclick=function(){var n=prompt("Як назвати улюбленця?",pet.name);if(n&&n.trim())wsend({t:"petname",name:n.trim()})};
+$("hug").onclick=function(){if(!ws||ws.readyState!==1){err("Немає звʼязку","Обійми не відправлено, бо немає зʼєднання із сервером.");return}wsend({t:"hug"});glow();burst("🤗");toast("🤗 Обійми відправлено")};
+setInterval(function(){if(ws&&ws.readyState===1&&roomCode)wsend({t:"petget"})},60000);
 
 // ---------- Чат і реакції ----------
 EMO.forEach(function(e){var b=document.createElement("button");b.textContent=e;b.onclick=function(){wsend({t:"emoji",e:e})};$("emojis").appendChild(b)});
@@ -282,6 +336,7 @@ $("mic").onclick=async function(){
 };
 
 // ---------- Старт ----------
+renderPet();
 setMode("login");
 if(token&&myName)afterLogin();else show("auth");
 })();
