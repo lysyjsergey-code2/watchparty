@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Дивимось разом</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#15101d;--card:#211a2d;--line:#352b46;--text:#f4ecf7;--muted:#a899b8;--accent:#ff7a90;--ok:#6fe3a5;--bad:#ff5d5d}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:880px;margin:0 auto;padding:14px}
+h1{font-size:22px;margin:6px 0 14px}
+h2{font-size:17px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:16px;margin-bottom:10px}
+button{border:0;border-radius:12px;background:var(--accent);color:#2a0f16;font-size:16px;padding:12px 16px;cursor:pointer;font-weight:700}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line);font-weight:500}
+button.on{background:var(--ok);color:#06251a}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px}.row input{margin:0}
+.link{background:none;color:var(--muted);text-decoration:underline;font-weight:400;padding:6px 0}
+#err{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:100;background:var(--bad);color:#fff;border-radius:12px;padding:12px 40px 12px 14px;font-size:15px;line-height:1.35;box-shadow:0 6px 24px #0008}
+#err b{display:block;margin-bottom:2px}
+#err button{position:absolute;right:4px;top:4px;background:none;color:#fff;padding:6px 10px;font-size:18px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.who{font-size:13px;color:var(--muted)}
+.player{position:relative;aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden;margin:10px 0}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);padding:20px}
+#qbox{margin:8px 0}#qlist{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}.qi{position:relative;flex:0 0 auto}.qi img{width:96px;height:54px;object-fit:cover;border-radius:8px;display:block;background:#000}.qi button{position:absolute;top:2px;right:2px;padding:0 6px;font-size:14px;background:#000a;color:#fff;border-radius:99px}
+.emojis{display:flex;gap:6px}
+.emojis button{flex:1;background:var(--card);border:1px solid var(--line);font-size:24px;padding:8px 0}
+.emojis button:active{transform:scale(1.2)}
+.tools{display:flex;gap:8px;margin:10px 0}.tools button{flex:1;font-size:14px;padding:10px 6px}
+#log{height:170px;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px;font-size:15px}
+#log div{margin-bottom:6px;word-break:break-word}
+#log b{color:var(--accent)}#log .sys{color:var(--muted);font-size:13px;text-align:center}#log .big{font-size:26px;line-height:1.2}
+.float{position:fixed;bottom:25%;font-size:44px;pointer-events:none;animation:up 2.6s ease-out forwards;z-index:50}
+@keyframes up{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translateY(-55vh) scale(1.3);opacity:0}}
+@media (prefers-reduced-motion:reduce){.float{animation-duration:.01s}}
+</style>
+</head>
+<body>
+<div id="err" hidden role="alert"><b id="errT"></b><span id="errM"></span><button onclick="err()" aria-label="Закрити">×</button></div>
+<main>
+<section id="auth" hidden>
+ <h1>🍿 Дивимось разом</h1>
+ <div class="card">
+  <h2 id="authTitle">Вхід</h2>
+  <input id="u" placeholder="Імʼя" autocomplete="username" maxlength="20">
+  <input id="p" type="password" placeholder="Пароль (від 6 символів)" autocomplete="current-password">
+  <button id="authBtn" style="width:100%">Увійти</button>
+  <button class="link" id="authSwitch">Немає акаунта? Зареєструватися</button>
+ </div>
+</section>
+
+<section id="lobby" hidden>
+ <div class="top"><h1 style="margin:0">🍿 Привіт, <span id="hi"></span></h1><button class="ghost" id="logout">Вийти</button></div>
+ <div class="card"><h2>Нова кімната</h2><button id="mk" style="width:100%">Створити кімнату</button></div>
+ <div class="card"><h2>Є код від друга?</h2><div class="row"><input id="code" placeholder="Код (5 символів)" maxlength="5" style="text-transform:uppercase"><button id="jn">Зайти</button></div></div>
+</section>
+
+<section id="room" hidden>
+ <div class="top"><div><b>Кімната <span id="rc"></span></b><div class="who" id="who"></div></div><div class="row"><button class="ghost" id="inv">🔗 Запросити</button><button class="ghost" id="leave">Вийти</button></div></div>
+ <div class="row"><input id="url" placeholder="Встав посилання на YouTube" inputmode="url"><button id="go">▶</button><button class="ghost" id="addq" title="Додати в чергу">➕</button></div>
+ <div class="player" id="player"><div class="empty">Встав посилання на відео. Пауза, старт і перемотка синхронізуються в усіх.</div></div>
+ <div id="qbox" hidden><div class="who" style="margin-bottom:6px">Черга <button class="ghost" id="skip" style="padding:4px 10px;font-size:13px;margin-left:8px">⏭ Далі</button></div><div id="qlist"></div></div>
+ <div class="emojis" id="emojis"></div>
+ <div class="tools"><button class="ghost" id="sync">🔄 Синхронізувати</button><button class="ghost" id="mic">🎤 Мікрофон вимкнено</button></div>
+ <div id="log"></div>
+ <div class="row"><input id="msg" placeholder="Повідомлення…" maxlength="300"><button id="send">➤</button></div>
+</section>
+</main>
+
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var token=localStorage.getItem("wp_tok"),myName=localStorage.getItem("wp_name");
+var ws=null,roomCode=null,leaving=false,tries=0,myId=null,peers={};
+var vid=null,ifr=null,playing=false,curT=0,lastT=0,lastWall=0,ignoreUntil=0,hearing=false,hs=null;
+var EMO=["❤️","😂","😮","😢","🔥","👏","🥰","🍿"];
+var mode="login";
+
+function show(s){["auth","lobby","room"].forEach(function(x){$(x).hidden=x!==s})}
+function err(title,msg){var e=$("err");if(!title){e.hidden=true;return}$("errT").textContent=title;$("errM").textContent=msg||"";e.hidden=false;clearTimeout(err.t);err.t=setTimeout(function(){e.hidden=true},15000)}
+window.err=err;
+function line(cls,name,text){var d=document.createElement("div");d.className=cls||"";if(name){var b=document.createElement("b");b.textContent=name+": ";d.appendChild(b)}d.appendChild(document.createTextNode(text));var l=$("log");l.appendChild(d);l.scrollTop=l.scrollHeight}
+function sys(t){line("sys","",t)}
+
+// ---------- API ----------
+async function api(url,data,auth){
+ var r;
+ try{r=await fetch(url,{method:"POST",headers:Object.assign({"Content-Type":"application/json"},auth?{Authorization:"Bearer "+token}:{}),body:JSON.stringify(data||{})})}
+ catch(e){throw new Error("Немає звʼязку із сервером. Перевір інтернет або спробуй за хвилину.")}
+ var j={};try{j=await r.json()}catch(e){}
+ if(!r.ok){var er=new Error(j.error||"Помилка сервера ("+r.status+").");er.status=r.status;throw er}
+ return j;
+}
+
+// ---------- Акаунт ----------
+function setMode(m){mode=m;$("authTitle").textContent=m==="login"?"Вхід":"Реєстрація";$("authBtn").textContent=m==="login"?"Увійти":"Створити акаунт";$("authSwitch").textContent=m==="login"?"Немає акаунта? Зареєструватися":"Уже є акаунт? Увійти";$("p").autocomplete=m==="login"?"current-password":"new-password"}
+$("authSwitch").onclick=function(){setMode(mode==="login"?"register":"login")};
+$("authBtn").onclick=async function(){
+ var b=this;b.disabled=true;
+ try{var j=await api("/api/"+mode,{name:$("u").value,password:$("p").value});
+  token=j.token;myName=j.name;localStorage.setItem("wp_tok",token);localStorage.setItem("wp_name",myName);err();afterLogin()}
+ catch(e){err(mode==="login"?"Не вдалося увійти":"Не вдалося зареєструватися",e.message)}
+ b.disabled=false;
+};
+$("p").addEventListener("keydown",function(e){if(e.key==="Enter")$("authBtn").click()});
+$("logout").onclick=function(){localStorage.removeItem("wp_tok");token=null;show("auth")};
+function afterLogin(){
+ $("hi").textContent=myName;
+ var h=location.hash.slice(1).toUpperCase();
+ if(/^[A-Z0-9]{5}$/.test(h))enter(h);else show("lobby");
+}
+
+// ---------- Кімнати ----------
+$("mk").onclick=async function(){try{var j=await api("/api/room",{},true);enter(j.code)}catch(e){if(e.status===401){token=null;show("auth")}err("Не вдалося створити кімнату",e.message)}};
+$("jn").onclick=function(){var c=$("code").value.trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(c)){err("Невірний код","Код складається з 5 літер і цифр, наприклад K7M2X.");return}enter(c)};
+function enter(code){roomCode=code;leaving=false;tries=0;history.replaceState(null,"","#"+code);$("rc").textContent=code;$("log").innerHTML="";peers={};show("room");connect()}
+$("leave").onclick=leaveRoom;
+function leaveRoom(){leaving=true;if(ws)ws.close();stopVoice();vid=null;ifr=null;$("player").innerHTML='<div class="empty">Встав посилання на відео. Пауза, старт і перемотка синхронізуються в усіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
+$("inv").onclick=function(){var u=location.origin+"/#"+roomCode;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(function(){sys("Посилання скопійовано — надішли його другу")},function(){err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)})}else err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)};
+
+function wsend(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
+function connect(){
+ var lastErr=null;
+ ws=new WebSocket((location.protocol==="https:"?"wss":"ws")+"://"+location.host+"/ws?token="+encodeURIComponent(token)+"&room="+roomCode);
+ ws.onopen=function(){tries=0};
+ ws.onmessage=function(ev){var m;try{m=JSON.parse(ev.data)}catch(e){return}if(m.t==="error")lastErr=m.msg;else onMsg(m)};
+ ws.onclose=function(ev){
+  if(leaving)return;
+  if(ev.code===4401||ev.code===4404||ev.code===4403){err(ev.code===4401?"Потрібно увійти знову":ev.code===4404?"Кімнату не знайдено":"Кімната заповнена",lastErr||"");if(ev.code===4401){token=null;show("auth")}else leaveRoom();return}
+  if(tries<5){tries++;sys("Зʼєднання втрачено. Підключаюсь знову ("+tries+"/5)…");setTimeout(function(){if(!leaving)connect()},1500*tries)}
+  else{err("Немає звʼязку із сервером","Не вдалося перепідключитись після 5 спроб. Перевір інтернет і онови сторінку.")}
+ };
+}
+
+function who(){var n=Object.keys(peers).map(function(k){return peers[k]});$("who").textContent="Тут: ти"+(n.length?", "+n.join(", "):" (поки сам/сама — надішли запрошення)")}
+
+function onMsg(m){
+ if(m.t==="welcome"){myId=m.you;peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();sys("Ти в кімнаті 🎉");renderQ(m.queue||[]);if(m.video){loadVideo(m.video.id);setTimeout(function(){applyRemote(m.video)},2500)}}
+ else if(m.t==="join"){peers[m.id]=m.name;who();sys(m.name+" приєднався(-лась) 👋");callPeer(m.id)}
+ else if(m.t==="leave"){delete peers[m.id];who();sys(m.name+" вийшов(-ла)");closePeer(m.id)}
+ else if(m.t==="load"){loadVideo(m.id);sys(m.play?"Наступне відео з черги ⏭":m.from+" вибрав(-ла) відео 🎬");if(m.play)setTimeout(function(){applyRemote({playing:true,time:0})},2500)}
+ else if(m.t==="queue"){renderQ(m.q);if(m.note)sys(m.note)}
+ else if(m.t==="error2"){err("Не вдалося",m.msg)}
+ else if(m.t==="state"){applyRemote(m);sys((m.why==="pause"?"⏸ ":m.why==="play"?"▶️ ":"⏩ ")+m.from+(m.why==="pause"?" поставив(-ла) на паузу":m.why==="play"?" запустив(-ла)":" перемотав(-ла)"))}
+ else if(m.t==="emoji"){burst(m.e);line("big",m.from,m.e)}
+ else if(m.t==="chat"){line("",m.from,m.text)}
+ else if(m.t==="rtc"){handleRtc(m.from,m.data)}
+}
+
+// ---------- Чат і реакції ----------
+EMO.forEach(function(e){var b=document.createElement("button");b.textContent=e;b.onclick=function(){wsend({t:"emoji",e:e})};$("emojis").appendChild(b)});
+function sendMsg(){var v=$("msg").value.trim();if(!v)return;if(!ws||ws.readyState!==1){err("Повідомлення не надіслано","Зараз немає звʼязку із сервером. Зачекай, поки зʼєднання відновиться.");return}wsend({t:"chat",text:v});$("msg").value=""}
+$("send").onclick=sendMsg;$("msg").addEventListener("keydown",function(e){if(e.key==="Enter")sendMsg()});
+function burst(e){for(var i=0;i<3;i++)(function(i){setTimeout(function(){var s=document.createElement("div");s.className="float";s.textContent=e;s.style.left=(10+Math.random()*75)+"%";document.body.appendChild(s);setTimeout(function(){s.remove()},2700)},i*180)})(i)}
+
+// ---------- Черга ----------
+function renderQ(q){var b=$("qbox"),l=$("qlist");l.innerHTML="";b.hidden=!q.length;q.forEach(function(id,i){var d=document.createElement("div");d.className="qi";var im=document.createElement("img");im.src="https://i.ytimg.com/vi/"+encodeURIComponent(id)+"/mqdefault.jpg";im.alt="Відео "+(i+1);var x=document.createElement("button");x.textContent="×";x.setAttribute("aria-label","Прибрати з черги");x.onclick=function(){wsend({t:"dequeue",i:i})};d.appendChild(im);d.appendChild(x);l.appendChild(d)})}
+$("addq").onclick=function(){var id=parseId($("url").value);if(!id){err("Не схоже на посилання YouTube","Встав повне посилання, наприклад https://youtu.be/…");return}wsend({t:"enqueue",id:id});$("url").value=""};
+$("skip").onclick=function(){wsend({t:"next",cur:vid})};
+// ---------- Відео ----------
+function parseId(u){u=(u||"").trim();var m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);if(m)return m[1];return /^[\w-]{11}$/.test(u)?u:null}
+function cmd(f,a){if(ifr&&ifr.contentWindow)ifr.contentWindow.postMessage(JSON.stringify({event:"command",func:f,args:a||""}),"*")}
+function loadVideo(id){
+ if(id===vid&&ifr)return;
+ vid=id;playing=false;curT=0;lastT=0;hearing=false;
+ var p=$("player");p.innerHTML="";
+ ifr=document.createElement("iframe");
+ ifr.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";ifr.allowFullscreen=true;
+ ifr.src="https://www.youtube.com/embed/"+id+"?enablejsapi=1&playsinline=1&rel=0&origin="+encodeURIComponent(location.origin);
+ ifr.onload=function(){clearInterval(hs);var n=0;hs=setInterval(function(){
+  if(hearing||n++>30){clearInterval(hs);return}
+  ifr.contentWindow.postMessage(JSON.stringify({event:"listening",id:1,channel:"widget"}),"*");
+  cmd("addEventListener",["onStateChange"]);cmd("addEventListener",["onError"]);
+ },500)};
+ p.appendChild(ifr);
+}
+function applyRemote(s){
+ ignoreUntil=Date.now()+1800;
+ if(typeof s.time==="number"&&Math.abs(s.time-curT)>1.2)cmd("seekTo",[s.time,true]);
+ cmd(s.playing?"playVideo":"pauseVideo");
+ playing=!!s.playing;if(typeof s.time==="number"){curT=s.time;lastT=s.time;lastWall=Date.now()}
+}
+function push(why){wsend({t:"state",playing:playing,time:curT,why:why})}
+var YTERR={2:"Некоректне посилання на відео.",5:"Плеєр не може відтворити це відео. Спробуй інше.",100:"Відео не знайдено, видалено або приватне.",101:"Автор заборонив показ цього відео на інших сайтах. Обери інше відео.",150:"Автор заборонив показ цього відео на інших сайтах. Обери інше відео."};
+window.addEventListener("message",function(ev){
+ if(!ifr||ev.source!==ifr.contentWindow)return;
+ var d;try{d=typeof ev.data==="string"?JSON.parse(ev.data):ev.data}catch(e){return}
+ if(!d)return;hearing=true;
+ var now=Date.now(),local=now>ignoreUntil;
+ if(d.event==="onError"){err("Відео не відтворюється",YTERR[d.info]||"Помилка YouTube, код "+d.info+".");return}
+ if(d.event==="onStateChange"){var st=d.info;if(st===0)wsend({t:"next",cur:vid});if(st===1||st===2){var pl=st===1;if(local&&pl!==playing){playing=pl;push(pl?"play":"pause")}else playing=pl}}
+ else if(d.event==="infoDelivery"&&d.info&&typeof d.info.currentTime==="number"){
+  var t=d.info.currentTime,exp=lastT+(playing?(now-lastWall)/1000:0);
+  if(lastWall&&local&&Math.abs(t-exp)>1.8){curT=t;push("seek")}
+  curT=t;lastT=t;lastWall=now;
+ }
+});
+$("go").onclick=function(){var id=parseId($("url").value);if(!id){err("Не схоже на посилання YouTube","Встав повне посилання, наприклад https://www.youtube.com/watch?v=… або https://youtu.be/…");return}loadVideo(id);wsend({t:"load",id:id});sys("Ти вибрав(-ла) відео")};
+$("url").addEventListener("keydown",function(e){if(e.key==="Enter")$("go").click()});
+$("sync").onclick=function(){if(!vid){err("Немає відео","Спочатку вибери відео.");return}push("seek");sys("Твій момент відправлено всім")};
+
+// ---------- Голос (WebRTC, усі-з-усіма) ----------
+var pcs={},localStream=null,micOn=false;
+var ICE={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+function mkpc(id){
+ var pc=new RTCPeerConnection(ICE);pcs[id]=pc;pc._q=Promise.resolve();
+ var tr=pc.addTransceiver("audio",{direction:"sendrecv"});
+ if(localStream)tr.sender.replaceTrack(localStream.getAudioTracks()[0]);
+ pc.onicecandidate=function(e){if(e.candidate)wsend({t:"rtc",to:id,data:{c:e.candidate}})};
+ pc.ontrack=function(e){var a=$("a"+id);if(!a){a=document.createElement("audio");a.id="a"+id;a.autoplay=true;document.body.appendChild(a)}
+  a.srcObject=(e.streams&&e.streams[0])||new MediaStream([e.track]);
+  a.play().catch(function(){err("Браузер заблокував звук","Торкнись будь-де на екрані, щоб почути співрозмовника.")})};
+ pc.onconnectionstatechange=function(){if(pc.connectionState==="failed")err("Голосовий звʼязок не вдався","Не вдалося зʼєднатись із "+(peers[id]||"учасником")+" напряму. Мережа (корпоративний Wi-Fi, деякі мобільні оператори) може блокувати голос — тоді потрібен TURN-сервер.")};
+ return pc;
+}
+async function callPeer(id){try{var pc=mkpc(id);var o=await pc.createOffer();await pc.setLocalDescription(o);wsend({t:"rtc",to:id,data:{sdp:pc.localDescription}})}catch(e){err("Голосовий звʼязок не вдався","Не вдалося почати голосове зʼєднання: "+e.message)}}
+function handleRtc(from,d){
+ var pc=pcs[from]||(d.sdp&&d.sdp.type==="offer"?mkpc(from):null);if(!pc)return;
+ pc._q=pc._q.then(async function(){
+  if(d.sdp){await pc.setRemoteDescription(d.sdp);if(d.sdp.type==="offer"){var a=await pc.createAnswer();await pc.setLocalDescription(a);wsend({t:"rtc",to:from,data:{sdp:pc.localDescription}})}}
+  else if(d.c){await pc.addIceCandidate(d.c)}
+ }).catch(function(e){console.warn("rtc",e)});
+}
+function closePeer(id){if(pcs[id]){pcs[id].close();delete pcs[id]}var a=$("a"+id);if(a)a.remove()}
+function stopVoice(){Object.keys(pcs).forEach(closePeer);if(localStream){localStream.getTracks().forEach(function(t){t.stop()});localStream=null}micOn=false;$("mic").textContent="🎤 Мікрофон вимкнено";$("mic").className="ghost"}
+$("mic").onclick=async function(){
+ if(!localStream){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){err("Мікрофон недоступний",window.isSecureContext?"Цей браузер не підтримує доступ до мікрофона.":"Мікрофон працює лише на сайтах із https://. Відкрий сайт за https-адресою.");return}
+  try{localStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+  catch(e){
+   var map={NotAllowedError:["Доступ до мікрофона заборонено","Натисни на іконку замка біля адреси сайту, дозволь мікрофон і спробуй знову."],NotFoundError:["Мікрофон не знайдено","Підключи мікрофон або навушники з мікрофоном і спробуй знову."],NotReadableError:["Мікрофон зайнятий","Його використовує інша програма. Закрий її і спробуй знову."]};
+   var x=map[e.name]||["Не вдалося ввімкнути мікрофон",e.name+": "+e.message];err(x[0],x[1]);return}
+  Object.keys(pcs).forEach(function(id){pcs[id].getTransceivers()[0].sender.replaceTrack(localStream.getAudioTracks()[0])});
+  micOn=true;
+ }else{micOn=!micOn;localStream.getAudioTracks()[0].enabled=micOn}
+ $("mic").textContent=micOn?"🎤 Мікрофон увімкнено":"🔇 Мікрофон вимкнено";$("mic").className=micOn?"on":"ghost";
+ if(micOn)sys("Мікрофон увімкнено. Краще з навушниками, щоб не було ехо.");
+};
+
+// ---------- Старт ----------
+setMode("login");
+if(token&&myName)afterLogin();else show("auth");
+})();
+</script>
+</body>
+</html>

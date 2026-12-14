@@ -13,7 +13,9 @@ let store;
 if (DB_URL) {
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: DB_URL, ssl: { rejectUnauthorized: false }, max: 4 });
+  pool.on("error", (e) => console.error("Помилка бази (ігнорую):", e.message));
   const ready = pool.query("CREATE TABLE IF NOT EXISTS users (key TEXT PRIMARY KEY, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL)");
+  ready.then(() => console.log("База даних підключена, таблиця users готова"), (e) => console.error("НЕ ВДАЛОСЯ підключитись до бази:", e.message));
   store = {
     async get(k) { await ready; const r = await pool.query("SELECT name,salt,hash FROM users WHERE key=$1", [k]); return r.rows[0] || null; },
     async create(k, u) { await ready; const r = await pool.query("INSERT INTO users(key,name,salt,hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", [k, u.name, u.salt, u.hash]); return r.rowCount === 1; },
@@ -72,8 +74,15 @@ function newCode() {
 const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET" && (req.url === "/" || req.url.startsWith("/?") || req.url.startsWith("/#"))) {
+      const cands = [path.join(__dirname, "public", "index.html"), path.join(__dirname, "index.html")];
+      const f = cands.find((p) => fs.existsSync(p));
+      if (!f) {
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        return res.end("Файл index.html не знайдено в репозиторії. Завантаж index.html на GitHub (в корінь або в папку public).");
+      }
+      const html = fs.readFileSync(f);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      return res.end(fs.readFileSync(path.join(__dirname, "public", "index.html")));
+      return res.end(html);
     }
     if (req.method === "POST" && (req.url === "/api/register" || req.url === "/api/login")) {
       const ip = req.socket.remoteAddress;
@@ -107,7 +116,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { code });
     }
     json(res, 404, { error: "Сторінку не знайдено." });
-  } catch (e) { if (!e) return json(res, 400, { error: "Некоректний запит." }); console.error(e); json(res, 500, { error: "Помилка сервера. Спробуй ще раз за хвилину." }); }
+  } catch (e) { if (res.headersSent) return res.end(); if (!e) return json(res, 400, { error: "Некоректний запит." }); console.error(e); json(res, 500, { error: "Помилка сервера. Спробуй ще раз за хвилину." }); }
 });
 
 // --- WebSocket ---
@@ -175,4 +184,6 @@ wss.on("connection", (ws, req) => {
 });
 setInterval(() => wss.clients.forEach((w) => { /* пінг, щоб не рвалось через проксі */ w.ping(); }), 30000);
 
-server.listen(PORT, () => console.log("Працює на http://localhost:" + PORT));
+process.on("unhandledRejection", (e) => console.error("Необроблена помилка:", e));
+process.on("uncaughtException", (e) => console.error("Критична помилка:", e));
+server.listen(PORT, "0.0.0.0", () => console.log("Працює на http://localhost:" + PORT));
