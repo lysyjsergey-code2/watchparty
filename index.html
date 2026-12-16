@@ -80,6 +80,22 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .float{position:fixed;bottom:25%;font-size:44px;pointer-events:none;animation:up 2.6s ease-out forwards;z-index:50}
 @keyframes up{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translateY(-55vh) scale(1.3);opacity:0}}
 @media (prefers-reduced-motion:reduce){#petem,.petface #petem{animation:none!important}.glow,.float{animation-duration:.01s}button,#toast{transition:none}}
+#glog{height:180px;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;font-size:15px;scrollbar-width:thin}#glog div{margin-bottom:7px;word-break:break-word;line-height:1.4}#glog b{color:var(--accent);font-weight:600}#glog .mine{text-align:right}#glog .mine b{color:#b9b0c9}#glog .sys{color:var(--muted);font-size:12.5px;text-align:center}#glog .big{font-size:26px;line-height:1.2}
+.chat{margin:12px 0 6px}
+.tabs{display:flex;gap:4px;margin-bottom:8px}
+.tab{background:transparent;border:1px solid var(--line);color:var(--muted);font-size:12px;font-weight:600;padding:5px 11px;border-radius:99px;letter-spacing:0}
+.tab:hover{filter:none;background:rgba(255,255,255,.06)}
+.tab.on{background:rgba(230,169,184,.16);color:var(--text);border-color:rgba(230,169,184,.45)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:5px;vertical-align:middle}
+#log,#glog{height:190px}
+.pet{position:relative}
+.petface canvas{display:none;width:150px;height:150px;border-radius:26px;cursor:pointer}
+.petface.has3d{width:150px;height:150px;border-radius:26px;background:radial-gradient(circle at 50% 30%,#32283f,#17131f)}
+.petface.has3d canvas{display:block}.petface.has3d #petem{display:none}
+.petx{position:absolute;top:6px;right:8px;background:none;border:0;color:var(--muted);padding:2px 9px;font-size:20px;line-height:1;font-weight:400}
+.petx:hover{background:none;color:var(--text);filter:none}
+.cd{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:30vmin;font-weight:700;color:#fff;text-shadow:0 8px 40px rgba(0,0,0,.65);z-index:90;pointer-events:none;animation:cdpop .9s ease-out}
+@keyframes cdpop{0%{transform:scale(.5);opacity:0}30%{opacity:1;transform:scale(1.1)}100%{opacity:.9;transform:scale(1)}}
 </style>
 </head>
 <body>
@@ -105,36 +121,270 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 
 <section id="room" hidden>
  <div class="top"><div><b>Кімната <span id="rc"></span></b><div class="who" id="who"></div></div><div class="row"><button class="ghost" id="inv">🔗 Запросити</button><button class="ghost" id="leave">Вийти</button></div></div>
- <div class="row"><input id="url" placeholder="Встав посилання на YouTube" inputmode="url"><button id="go">▶</button><button class="ghost" id="addq" title="Додати в чергу">➕</button></div>
- <div class="player" id="player"><div class="empty">Встав посилання на відео. Пауза, старт і перемотка синхронізуються в усіх.</div></div>
-<div class="pet">
-  <div class="petface" id="petface"><span id="petem">🐱</span><div class="bubble" id="bubble" hidden></div></div>
+ <div class="row"><input id="url" placeholder="Посилання YouTube або Google Диск" inputmode="url"><button id="go">▶</button><button class="ghost" id="addq" title="Додати в чергу">➕</button></div>
+ <div class="player" id="player"><div class="empty">Встав посилання на відео. Для YouTube пауза, старт і перемотка синхронізуються в усіх.</div></div>
+ <div class="pet" id="petcard">
+  <button class="petx" id="petx" aria-label="Сховати улюбленця" title="Сховати">×</button>
+  <div class="petface" id="petface"><canvas id="petcanvas" width="150" height="150"></canvas><span id="petem">🐱</span><div class="bubble" id="bubble" hidden></div></div>
   <div class="petinfo"><button class="petname" id="petname" title="Натисни, щоб перейменувати">Мурчик ✏️</button>
    <div class="bar"><span>❤️</span><i><b id="lovebar"></b></i></div>
    <div class="bar food"><span>🍖</span><i><b id="foodbar"></b></i></div></div>
   <div class="petbtns"><button class="ghost" data-act="pet">🤲 Погладити</button><button class="ghost" data-act="feed">🍖 Нагодувати</button><button class="ghost" data-act="play">🧶 Пограти</button></div>
  </div>
- <div id="qbox" hidden><div class="who" style="margin-bottom:6px">Черга <button class="ghost" id="skip" style="padding:4px 10px;font-size:13px;margin-left:8px">⏭ Далі</button></div><div id="qlist"></div></div>
+ <div class="chat">
+  <div class="tabs"><button class="tab on" data-tab="room">💬 Кімната<i class="dot" id="rdot" hidden></i></button><button class="tab" data-tab="global">🌍 Всі <span id="onl"></span><i class="dot" id="gdot" hidden></i></button></div>
+  <div class="row" style="margin-bottom:8px"><input id="msg" placeholder="Повідомлення в кімнату…" maxlength="300"><button id="send">➤</button></div>
+  <div id="log"></div><div id="glog" hidden></div>
+ </div>
  <div class="emojis" id="emojis"></div>
- <div class="tools"><button class="ghost" id="sync">🔄 Синхронізувати</button><button class="ghost" id="hug">🤗 Обійми</button><button class="ghost" id="mic">🎤 Мікрофон вимкнено</button></div>
- <div id="log"></div>
- <div class="row"><input id="msg" placeholder="Повідомлення…" maxlength="300"><button id="send">➤</button></div>
+ <div class="tools"><button class="ghost" id="sync">🔄 Синхронізувати</button><button class="ghost" id="cd" hidden>⏱ 3-2-1</button><button class="ghost" id="hug">🤗 Обійми</button><button class="ghost" id="mic">🎤 Мікрофон вимкнено</button><button class="ghost" id="tpet">🐱 Сховати</button></div>
+ <div id="qbox" hidden><div class="who" style="margin-bottom:6px">Черга <button class="ghost" id="skip" style="padding:4px 10px;font-size:13px;margin-left:8px">⏭ Далі</button></div><div id="qlist"></div></div>
 </section>
 </main>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ---------- 3D-улюбленець (Three.js). Якщо WebGL недоступний — лишається емодзі ----------
+window.Pet3D=(function(){
+try{
+ if(!window.THREE)return null;
+ var cv=document.getElementById("petcanvas");if(!cv)return null;
+ var T=THREE,SZ=150;
+ var renderer=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+ renderer.setSize(SZ,SZ,false);
+ var scene=new T.Scene(),cam=new T.PerspectiveCamera(34,1,.1,50);
+ cam.position.set(0,.7,8.2);cam.lookAt(0,.45,0);
+ scene.add(new T.AmbientLight(0xffffff,.62));
+ var dl=new T.DirectionalLight(0xffffff,.55);dl.position.set(2,4,5);scene.add(dl);
+ var rim=new T.DirectionalLight(0xffc7d6,.25);rim.position.set(-3,2,-3);scene.add(rim);
+
+ var ORANGE=0xf4a259,ORANGE2=0xe08a3c,CREAM=0xfff1dc,PINK=0xff9bb0,DARK=0x2b1d2e;
+ function mat(c,o){return new T.MeshStandardMaterial(Object.assign({color:c,roughness:.7,metalness:0},o||{}))}
+ function basic(c,o){return new T.MeshBasicMaterial(Object.assign({color:c},o||{}))}
+ function sph(r){return new T.SphereGeometry(r,24,18)}
+ function mesh(g,m,x,y,z,sx,sy,sz){var o=new T.Mesh(g,m);o.position.set(x||0,y||0,z||0);if(sx!==undefined)o.scale.set(sx,sy===undefined?sx:sy,sz===undefined?sx:sz);return o}
+ var hs=new T.Shape();
+ hs.moveTo(0,-.5);hs.bezierCurveTo(-.1,-.35,-.5,-.15,-.5,.15);hs.bezierCurveTo(-.5,.45,-.15,.5,0,.28);
+ hs.bezierCurveTo(.15,.5,.5,.45,.5,.15);hs.bezierCurveTo(.5,-.15,.1,-.35,0,-.5);
+ var heartGeo=new T.ShapeGeometry(hs);
+
+ var root=new T.Group();scene.add(root);
+ var body=mesh(sph(.95),mat(ORANGE),0,0,0,1,.95,.95);root.add(body);
+ root.add(mesh(sph(.7),mat(CREAM),0,-.08,.55,.8,.85,.45));
+ [-1,1].forEach(function(s){
+  root.add(mesh(sph(.22),mat(CREAM),s*.36,-.78,.72,1,.75,1.15));
+  root.add(mesh(sph(.26),mat(ORANGE2),s*.68,-.8,.25,1,.7,1.3));
+ });
+ var tailG=new T.Group();tailG.position.set(.7,-.55,-.5);root.add(tailG);
+ var tail=[];
+ for(var i=0;i<7;i++){var s=mesh(sph(.17-i*.008),mat(i>4?ORANGE2:ORANGE));tailG.add(s);tail.push(s)}
+
+ var head=new T.Group();head.position.set(0,1.12,.05);root.add(head);
+ head.add(mesh(sph(.8),mat(ORANGE),0,0,0,1.15,1,1));
+ var ears=[];
+ [-1,1].forEach(function(s){
+  var g=new T.Group();g.position.set(s*.55,.62,0);
+  g.add(mesh(new T.ConeGeometry(.3,.55,20),mat(ORANGE),0,.22,0));
+  g.add(mesh(new T.ConeGeometry(.17,.34,16),mat(PINK),0,.16,.09));
+  head.add(g);ears.push({g:g,s:s});
+ });
+ [-.14,0,.14].forEach(function(x,i){var st=mesh(new T.BoxGeometry(.05,i===1?.22:.16,.03),mat(ORANGE2),x,.56,.57);st.rotation.x=-.8;head.add(st)});
+
+ var eyes=[];
+ [-1,1].forEach(function(s){
+  var g=new T.Group();g.position.set(s*.33,.12,.73);head.add(g);
+  var ball=new T.Group();g.add(ball);
+  ball.add(mesh(sph(.14),mat(DARK,{roughness:.3}),0,0,0,1,1.25,.6));
+  ball.add(mesh(sph(.045),basic(0xffffff),.045,.07,.07));
+  ball.add(mesh(sph(.025),basic(0xffffff),-.04,-.05,.08));
+  var arc=new T.Mesh(new T.TorusGeometry(.14,.04,8,18,Math.PI),mat(DARK));arc.position.set(0,-.04,.04);g.add(arc);
+  var heart=new T.Mesh(heartGeo,basic(0xff4f78,{side:T.DoubleSide}));heart.position.z=.07;g.add(heart);
+  eyes.push({g:g,ball:ball,arc:arc,heart:heart,s:s});
+ });
+ var brows=[];
+ [-1,1].forEach(function(s){var b=mesh(new T.BoxGeometry(.24,.05,.05),mat(DARK),s*.33,.36,.68);head.add(b);brows.push({m:b,s:s})});
+ head.add(mesh(sph(.06),mat(PINK,{roughness:.4}),0,-.08,.8,1.3,.9,.8));
+ function arcMesh(rad,tube,smile,x,y){var m=new T.Mesh(new T.TorusGeometry(rad,tube,8,14,Math.PI),mat(DARK));m.position.set(x,y,.77);if(smile)m.rotation.z=Math.PI;return m}
+ var mouths={smile:new T.Group(),frown:new T.Group(),open:new T.Group()};
+ mouths.smile.add(arcMesh(.09,.028,true,-.09,-.22),arcMesh(.09,.028,true,.09,-.22));
+ mouths.frown.add(arcMesh(.12,.028,false,0,-.36));
+ var om=mesh(sph(1),mat(0x5a1830),0,-.3,.74,.15,.13,.1);
+ var tongue=mesh(sph(1),mat(0xff7a96),0,-.35,.76,.09,.05,.05);
+ mouths.open.add(om,tongue);
+ Object.keys(mouths).forEach(function(k){head.add(mouths[k])});
+ var cheeks=[];
+ [-1,1].forEach(function(s){
+  var c=mesh(new T.CircleGeometry(.14,20),basic(0xff7a96,{transparent:true,opacity:0,depthWrite:false}),s*.56,-.1,.66);
+  c.rotation.y=s*.6;head.add(c);cheeks.push(c);
+  [.05,-.07].forEach(function(dy,i){
+   var w=mesh(new T.CylinderGeometry(.007,.007,.42,5),mat(0xfff7ee),s*.86,-.12+dy,.42);
+   w.rotation.z=Math.PI/2+s*(i?-.14:.14);head.add(w);
+  });
+ });
+
+ var shadow=new T.Mesh(new T.CircleGeometry(1.1,24),basic(0x000000,{transparent:true,opacity:.28,depthWrite:false}));
+ shadow.rotation.x=-Math.PI/2;shadow.position.set(0,-1.02,.1);scene.add(shadow);
+
+ var yarn=new T.Group();yarn.add(mesh(sph(.3),mat(0xe8576b)));
+ [0,1,2].forEach(function(i){var t=new T.Mesh(new T.TorusGeometry(.3,.015,6,24),mat(0xffb3c1));t.rotation.set(i,i*.7,i*.4);yarn.add(t)});
+ yarn.visible=false;scene.add(yarn);
+ var fish=new T.Group();fish.add(mesh(sph(.2),mat(0x6fb7ff),0,0,0,1.5,.8,.6));
+ var fin=mesh(new T.ConeGeometry(.16,.3,3),mat(0x4a98e8),-.38,0,0);fin.rotation.z=-Math.PI/2;fish.add(fin);
+ fish.visible=false;scene.add(fish);
+
+ // частинки: сердечка й сльози
+ var parts=[];
+ function spawnHeart(){
+  var cols=[0xff4f78,0xff8fab,0xffb3c1];
+  var m=new T.Mesh(heartGeo,basic(cols[Math.floor(Math.random()*3)],{transparent:true,side:T.DoubleSide}));
+  var sc=.25+Math.random()*.2;m.scale.set(sc,sc,sc);
+  m.position.set((Math.random()-.5)*1.5,1.7+Math.random()*.4,1.1);scene.add(m);
+  parts.push({m:m,t:0,life:1.7,vy:.9+Math.random()*.5,vx:(Math.random()-.5)*.3});
+ }
+ function spawnTear(s){
+  var m=new T.Mesh(sph(.06),basic(0x6fc3ff,{transparent:true}));m.scale.set(.8,1.3,.8);
+  m.position.set(s*.33,1.1,.9);scene.add(m);parts.push({m:m,t:0,life:1.1,vy:-.9,vx:0});
+ }
+
+ function E(o){return Object.assign({eye:1,happy:0,heart:0,brow:0,blush:.1,ear:0,tail:1,bounce:0,tilt:0,mo:0,mouth:"smile",tears:0,hearts:0},o)}
+ var EM={
+  idle:E({}),
+  content:E({happy:1,blush:.6,tail:1.4}),
+  love:E({heart:1,blush:1,tail:2.2,bounce:.3,hearts:1}),
+  eat:E({eye:.8,blush:.5,mouth:"open",mo:.7,tail:1.5}),
+  excited:E({eye:1.3,blush:.5,mouth:"open",mo:.9,tail:3,bounce:.9}),
+  sad:E({eye:1.15,brow:-1,ear:1,tail:.2,mouth:"frown",tears:1,tilt:.18,blush:0}),
+  no:E({eye:.5,brow:1,ear:.3,mouth:"frown",tail:.6}),
+  laugh:E({happy:1,blush:.8,mouth:"open",mo:1,bounce:.7,tail:2.6}),
+  surprise:E({eye:1.45,brow:-.3,mouth:"open",mo:.55,ear:-.3,tail:0})
+ };
+ var KEYS=["eye","happy","heart","brow","blush","ear","tail","bounce","tilt","mo"];
+ var cur={},tgt={},mouthType="smile",tearsOn=0,heartsOn=0;
+ KEYS.forEach(function(k){cur[k]=tgt[k]=EM.idle[k]});
+ var baseName="idle",over=null,overUntil=0;
+ function apply(name){var e=EM[name]||EM.idle;KEYS.forEach(function(k){tgt[k]=e[k]});mouthType=e.mouth;tearsOn=e.tears;heartsOn=e.hearts}
+ function applyBase(){apply(baseName)}
+ function emotion(name,ms){over=name;overUntil=performance.now()+ms;apply(name)}
+
+ var A=null,chewUntil=0,fishStart=0,yarnUntil=0,nextBlink=1500,blinkT=-1000,nextHeart=0,nextTear=0;
+ var lookX=0,lookY=0,hx=0,hy=0;
+ window.addEventListener("pointermove",function(e){
+  var r=cv.getBoundingClientRect();if(!r.width)return;
+  lookX=Math.max(-1,Math.min(1,(e.clientX-(r.left+r.width/2))/(window.innerWidth/2)));
+  lookY=Math.max(-1,Math.min(1,(e.clientY-(r.top+r.height/2))/(window.innerHeight/2)));
+ });
+
+ function act(name){
+  var now=performance.now();
+  if(name==="pet"){emotion("love",2600);A={k:"hop",t0:now,d:600};for(var i=0;i<5;i++)setTimeout(spawnHeart,i*120)}
+  else if(name==="feed"){emotion("eat",2600);fishStart=now;chewUntil=now+2600;A={k:"hop",t0:now+1100,d:450}}
+  else if(name==="play"){emotion("excited",3200);yarnUntil=now+3200;A={k:"spin",t0:now,d:1100}}
+  else if(name==="full"){emotion("no",1700);A={k:"shake",t0:now,d:900}}
+  else if(name==="rename"){emotion("content",2000);A={k:"hop",t0:now,d:600}}
+ }
+ function emoji(e){
+  var m={"❤️":"love","🥰":"love","😂":"laugh","😮":"surprise","😢":"sad","🔥":"excited","👏":"laugh","🍿":"eat"}[e];
+  if(!m)return;
+  emotion(m,m==="love"?2800:2300);
+  if(m==="eat")chewUntil=performance.now()+2300;
+  if(m==="excited"||m==="laugh")A={k:"hop",t0:performance.now(),d:600};
+ }
+ function setStats(love,food){baseName=food<25?"sad":love>=85?"content":"idle";if(!over)applyBase()}
+
+ var last=performance.now();
+ function loop(now){
+  requestAnimationFrame(loop);
+  var dt=Math.min(.05,(now-last)/1000);last=now;
+  if(document.hidden||!cv.offsetParent)return;
+  var t=now/1000;
+  if(over&&now>overUntil){over=null;applyBase()}
+  var k=Math.min(1,dt*8);
+  KEYS.forEach(function(n){cur[n]+=(tgt[n]-cur[n])*k});
+
+  // моргання
+  if(now>nextBlink){blinkT=now;nextBlink=now+2200+Math.random()*3000}
+  var bp=(now-blinkT)/160,blink=bp<1?1-Math.sin(bp*Math.PI)*.92:1;
+  eyes.forEach(function(e){
+   e.ball.visible=cur.happy<.6&&cur.heart<.6;
+   e.ball.scale.set(1,Math.max(.06,cur.eye*blink),1);
+   e.arc.visible=cur.happy>.05&&cur.heart<.6;e.arc.scale.setScalar(Math.max(.01,cur.happy));
+   e.heart.visible=cur.heart>.05;e.heart.scale.setScalar(Math.max(.01,.32*cur.heart*(1+.12*Math.sin(t*9))));
+  });
+  brows.forEach(function(b){b.m.rotation.z=b.s*cur.brow*.45;b.m.position.y=.36+(cur.eye-1)*.12});
+  Object.keys(mouths).forEach(function(n){mouths[n].visible=n===mouthType});
+  var mo=cur.mo;if(now<chewUntil)mo=Math.max(mo,.7)*(.55+.45*Math.sin(t*18));
+  om.scale.set(.15*(.7+mo*.4),.13*(.15+mo*.9),.1);tongue.visible=mo>.3;
+  cheeks.forEach(function(c){c.material.opacity=Math.min(1,cur.blush)});
+  ears.forEach(function(e){e.g.rotation.z=-e.s*(.3+cur.ear*.6)+Math.sin(t*2.3+e.s)*.03});
+
+  // хвіст
+  for(var i=0;i<7;i++){
+   var kk=i/6;
+   tail[i].position.set(i*.2+Math.sin(t*3*Math.max(.3,cur.tail)-i*.7)*.12*cur.tail*kk,
+    Math.pow(kk,2)*1.1*Math.max(.1,1-cur.ear*.7),
+    -i*.05+Math.sin(t*3*Math.max(.3,cur.tail)-i*.7)*.15*kk*Math.min(1.5,cur.tail));
+  }
+
+  // дихання, підстрибування, дії
+  var breathe=Math.sin(t*2.2);
+  body.scale.y=.95+.02*breathe;
+  var y=Math.abs(Math.sin(t*5))*cur.bounce*.28,ry=0,headYaw=0,headBob=0;
+  if(A){
+   var p=(now-A.t0)/A.d;
+   if(p>=1)A=null;else if(p>=0){
+    if(A.k==="hop")y+=Math.sin(p*Math.PI)*.55;
+    else if(A.k==="spin"){ry=(p<.5?2*p*p:1-2*(1-p)*(1-p))*Math.PI*2;y+=Math.abs(Math.sin(p*Math.PI*3))*.35}
+    else if(A.k==="shake")headYaw=Math.sin(p*Math.PI*6)*.5*(1-p);
+   }
+  }
+  if(now<chewUntil)headBob=Math.sin(t*18)*.05;
+  root.position.y=y;root.rotation.y=ry;root.rotation.z=Math.sin(t*14)*.015*cur.heart;
+  shadow.scale.setScalar(1-y*.35);shadow.material.opacity=.28-y*.15;
+
+  // погляд: за мишкою або за клубком
+  var yarnOn=now<yarnUntil,tx=yarnOn?.55:lookX*.55,ty=yarnOn?.22:lookY*.3;
+  hx+=(tx-hx)*Math.min(1,dt*6);hy+=(ty-hy)*Math.min(1,dt*6);
+  head.rotation.y=hx+headYaw;head.rotation.x=hy+headBob;head.rotation.z=cur.tilt+Math.sin(t*.9)*.03;
+  head.position.y=1.12+.02*Math.sin(t*2.2+.5);
+
+  // реквізит
+  if(now-fishStart<1300&&fishStart){
+   var fp=(now-fishStart)/1300;fish.visible=true;
+   fish.position.set(0,3-2.15*fp*fp,1.1-.2*fp);fish.rotation.z=-.5+fp*.6;fish.scale.setScalar(1-fp*.7);
+  }else fish.visible=false;
+  if(yarnOn){yarn.visible=true;yarn.position.set(1.25,-.7+Math.abs(Math.sin(t*6))*.55,.9);yarn.rotation.x+=dt*5}else yarn.visible=false;
+
+  // частинки
+  if(heartsOn&&now>nextHeart){spawnHeart();nextHeart=now+450}
+  if(tearsOn>.5&&now>nextTear){spawnTear(-1);spawnTear(1);nextTear=now+320}
+  for(var j=parts.length-1;j>=0;j--){
+   var q=parts[j];q.t+=dt;q.m.position.y+=q.vy*dt;q.m.position.x+=q.vx*dt;
+   var r=q.t/q.life;q.m.material.opacity=Math.max(0,1-r*r);
+   if(q.t>=q.life){scene.remove(q.m);q.m.material.dispose();parts.splice(j,1)}
+  }
+  renderer.render(scene,cam);
+ }
+ apply("idle");
+ requestAnimationFrame(loop);
+ return {act:act,emoji:emoji,emotion:emotion,setStats:setStats,canvas:cv};
+}catch(e){console.warn("3D-улюбленець недоступний, показую емодзі:",e);return null}
+})();
+
+</script>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
 var token=localStorage.getItem("wp_tok"),myName=localStorage.getItem("wp_name");
 var ws=null,roomCode=null,leaving=false,tries=0,myId=null,peers={};
-var vid=null,ifr=null,playing=false,curT=0,lastT=0,lastWall=0,hearing=false,hs=null,pending=null,pendT=null,jumpIgnore=0;
+var vsrc="yt",vid=null,ifr=null,playing=false,curT=0,lastT=0,lastWall=0,hearing=false,hs=null,pending=null,pendT=null,jumpIgnore=0;
 var EMO=["❤️","😂","😮","😢","🔥","👏","🥰","🍿"];
-var mode="login";
+var mode="login";var PET3D=window.Pet3D||null;var tab="room";
 
 function show(s){["auth","lobby","room"].forEach(function(x){$(x).hidden=x!==s})}
 function err(title,msg){var e=$("err");if(!title){e.hidden=true;return}$("errT").textContent=title;$("errM").textContent=msg||"";e.hidden=false;clearTimeout(err.t);err.t=setTimeout(function(){e.hidden=true},15000)}
 window.err=err;
-function line(cls,name,text){var d=document.createElement("div");d.className=cls||"";if(name){var b=document.createElement("b");b.textContent=name+": ";d.appendChild(b)}d.appendChild(document.createTextNode(text));var l=$("log");l.appendChild(d);l.scrollTop=l.scrollHeight}
+function line(cls,name,text,box){var d=document.createElement("div");d.className=cls||"";if(name){var b=document.createElement("b");b.textContent=name+": ";d.appendChild(b)}d.appendChild(document.createTextNode(text));var l=box||$("log");l.insertBefore(d,l.firstChild);l.scrollTop=0;while(l.children.length>200)l.removeChild(l.lastChild)}
 function sys(t){line("sys","",t)}
 function toast(t){var e=$("toast");e.textContent=t;e.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove("show")},2200)}
 
@@ -169,9 +419,9 @@ function afterLogin(){
 // ---------- Кімнати ----------
 $("mk").onclick=async function(){try{var j=await api("/api/room",{},true);enter(j.code)}catch(e){if(e.status===401){token=null;show("auth")}err("Не вдалося створити кімнату",e.message)}};
 $("jn").onclick=function(){var c=$("code").value.trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(c)){err("Невірний код","Код складається з 5 літер і цифр, наприклад K7M2X.");return}enter(c)};
-function enter(code){roomCode=code;leaving=false;tries=0;history.replaceState(null,"","#"+code);$("rc").textContent=code;$("log").innerHTML="";peers={};show("room");connect()}
+function enter(code){roomCode=code;leaving=false;tries=0;history.replaceState(null,"","#"+code);$("rc").textContent=code;$("log").innerHTML="";$("glog").innerHTML="";setTab("room");peers={};show("room");connect()}
 $("leave").onclick=leaveRoom;
-function leaveRoom(){leaving=true;if(ws)ws.close();stopVoice();vid=null;ifr=null;$("player").innerHTML='<div class="empty">Встав посилання на відео. Пауза, старт і перемотка синхронізуються в усіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
+function leaveRoom(){leaving=true;if(ws)ws.close();stopVoice();vid=null;ifr=null;vsrc="yt";$("sync").hidden=false;$("cd").hidden=true;$("player").innerHTML='<div class="empty">Встав посилання на відео. Для YouTube пауза, старт і перемотка синхронізуються в усіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
 $("inv").onclick=function(){var u=location.origin+"/#"+roomCode;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(function(){toast("✓ Посилання скопійовано")},function(){err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)})}else err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)};
 
 function wsend(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
@@ -191,26 +441,29 @@ function connect(){
 function who(){var n=Object.keys(peers).map(function(k){return peers[k]});$("who").textContent="Тут: ти"+(n.length?", "+n.join(", "):" (поки сам/сама — надішли запрошення)")}
 
 function onMsg(m){
- if(m.t==="welcome"){myId=m.you;peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();sys("Ти в кімнаті 🎉");renderQ(m.queue||[]);if(m.pet){pet=m.pet;renderPet()}if(m.video){loadVideo(m.video.id);setTimeout(function(){applyRemote(m.video)},2500)}}
+ if(m.t==="welcome"){myId=m.you;$("glog").innerHTML="";line("sys","","Тут пишуть усі, хто зараз на сайті. Не діліться особистим 🙂",$("glog"));(m.g||[]).forEach(function(x){gline(x.from,x.text)});setOnline(m.online||0);peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();sys("Ти в кімнаті 🎉");renderQ(m.queue||[]);if(m.pet){pet=m.pet;renderPet()}if(m.video){loadVideo(m.video.id,m.video.src||"yt");setTimeout(function(){applyRemote(m.video)},2500)}}
  else if(m.t==="join"){peers[m.id]=m.name;who();sys(m.name+" приєднався(-лась) 👋");callPeer(m.id)}
  else if(m.t==="leave"){delete peers[m.id];who();sys(m.name+" вийшов(-ла)");closePeer(m.id)}
- else if(m.t==="load"){loadVideo(m.id);sys(m.play?"Наступне відео з черги ⏭":m.from+" вибрав(-ла) відео 🎬");if(m.play)setTimeout(function(){applyRemote({playing:true,time:0})},2500)}
+ else if(m.t==="load"){loadVideo(m.id,m.src||"yt");if(m.src==="drive")sys("Google Диск: пауза не синхронізується — користуйтесь ⏱ 3-2-1");sys(m.play?"Наступне відео з черги ⏭":m.from+" вибрав(-ла) відео 🎬");if(m.play)setTimeout(function(){applyRemote({playing:true,time:0})},2500)}
  else if(m.t==="queue"){renderQ(m.q);if(m.note)sys(m.note)}
  else if(m.t==="pet"){onPet(m)}
  else if(m.t==="hug"){glow();burst("🤗");toast("🤗 "+m.from+" тебе обіймає");sys(m.from+" надіслав(-ла) обійми 🤗")}
+ else if(m.t==="gchat"){gline(m.from,m.text);if(m.from!==myName)bump("global")}
+ else if(m.t==="online"){setOnline(m.n)}
+ else if(m.t==="count"){countdown(m.from)}
  else if(m.t==="error2"){err("Не вдалося",m.msg)}
  else if(m.t==="state"){applyRemote(m);sys((m.why==="pause"?"⏸ ":m.why==="play"?"▶️ ":"⏩ ")+m.from+(m.why==="pause"?" поставив(-ла) на паузу":m.why==="play"?" запустив(-ла)":" перемотав(-ла)"))}
- else if(m.t==="emoji"){burst(m.e);if(m.e==="❤️"||m.e==="🥰")flashPet("😻");line("big"+(m.from===myName?" mine":""),m.from,m.e)}
- else if(m.t==="chat"){line(m.from===myName?"mine":"",m.from,m.text)}
+ else if(m.t==="emoji"){burst(m.e);if(PET3D)PET3D.emoji(m.e);else if(m.e==="❤️"||m.e==="🥰")flashPet("😻");line("big"+(m.from===myName?" mine":""),m.from,m.e)}
+ else if(m.t==="chat"){line(m.from===myName?"mine":"",m.from,m.text);if(m.from!==myName)bump("room")}
  else if(m.t==="rtc"){handleRtc(m.from,m.data)}
 }
 
 // ---------- Улюбленець і обійми ----------
 var pet={name:"Мурчик",love:60,food:70},petFlash=null,bubT=null,flashT=null;
-function renderPet(){var em=petFlash||(pet.food<25?"😿":pet.love>=80?"😻":"🐱");$("petem").textContent=em;$("petname").textContent=pet.name+" ✏️";$("lovebar").style.width=pet.love+"%";$("foodbar").style.width=pet.food+"%"}
+function renderPet(){var em=petFlash||(pet.food<25?"😿":pet.love>=80?"😻":"🐱");$("petem").textContent=em;$("petname").textContent=pet.name+" ✏️";$("lovebar").style.width=pet.love+"%";$("foodbar").style.width=pet.food+"%";if(PET3D)PET3D.setStats(pet.love,pet.food)}
 function say(t){var b=$("bubble");b.textContent=t;b.hidden=false;clearTimeout(bubT);bubT=setTimeout(function(){b.hidden=true},3500)}
-function petAnim(a){var f=$("petface");f.className="petface";void f.offsetWidth;f.className="petface a-"+a}
-function glow(){var g=document.createElement("div");g.className="glow";document.body.appendChild(g);setTimeout(function(){g.remove()},1900)}
+function petAnim(a){if(PET3D){PET3D.act(a);return}var f=$("petface");f.className="petface";void f.offsetWidth;f.className="petface a-"+a}
+function glow(){if(PET3D)PET3D.emotion("love",3000);var g=document.createElement("div");g.className="glow";document.body.appendChild(g);setTimeout(function(){g.remove()},1900)}
 function flashPet(e){petFlash=e;renderPet();clearTimeout(flashT);flashT=setTimeout(function(){petFlash=null;renderPet()},2500)}
 function onPet(m){
  pet=m.pet;renderPet();
@@ -222,29 +475,42 @@ function onPet(m){
  if(verb&&m.from)sys(m.from+" "+verb+" "+(m.act==="rename"?"улюбленця":pet.name));
 }
 Array.prototype.forEach.call(document.querySelectorAll("[data-act]"),function(b){b.onclick=function(){if(!ws||ws.readyState!==1){err("Немає звʼязку","Улюбленець відповість, коли зʼєднання з сервером відновиться.");return}wsend({t:"pet",act:b.getAttribute("data-act")})}});
+$("petcanvas").onclick=function(){document.querySelector('[data-act="pet"]').click()};
+var petHidden=false;try{petHidden=localStorage.getItem("wp_pethide")==="1"}catch(e){}
+function applyPetVis(){$("petcard").hidden=petHidden;$("tpet").textContent=petHidden?"🐱 Показати":"🐱 Сховати"}
+function togglePet(v){petHidden=v;try{localStorage.setItem("wp_pethide",v?"1":"0")}catch(e){}applyPetVis()}
+$("petx").onclick=function(){togglePet(true)};$("tpet").onclick=function(){togglePet(!petHidden)};
 $("petname").onclick=function(){var n=prompt("Як назвати улюбленця?",pet.name);if(n&&n.trim())wsend({t:"petname",name:n.trim()})};
 $("hug").onclick=function(){if(!ws||ws.readyState!==1){err("Немає звʼязку","Обійми не відправлено, бо немає зʼєднання із сервером.");return}wsend({t:"hug"});glow();burst("🤗");toast("🤗 Обійми відправлено")};
 setInterval(function(){if(ws&&ws.readyState===1&&roomCode)wsend({t:"petget"})},60000);
 
 // ---------- Чат і реакції ----------
 EMO.forEach(function(e){var b=document.createElement("button");b.textContent=e;b.onclick=function(){wsend({t:"emoji",e:e})};$("emojis").appendChild(b)});
-function sendMsg(){var v=$("msg").value.trim();if(!v)return;if(!ws||ws.readyState!==1){err("Повідомлення не надіслано","Зараз немає звʼязку із сервером. Зачекай, поки зʼєднання відновиться.");return}wsend({t:"chat",text:v});$("msg").value=""}
+function setTab(t){tab=t;$("log").hidden=t!=="room";$("glog").hidden=t!=="global";Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){b.classList.toggle("on",b.getAttribute("data-tab")===t)});$(t==="room"?"rdot":"gdot").hidden=true;$("msg").placeholder=t==="room"?"Повідомлення в кімнату…":"Повідомлення всім на сайті…"}
+Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){b.onclick=function(){setTab(b.getAttribute("data-tab"))}});
+function gline(name,text){line(name===myName?"mine":"",name,text,$("glog"))}
+function bump(w){if(tab!==w)$(w==="room"?"rdot":"gdot").hidden=false}
+function setOnline(n){$("onl").textContent=n>0?"("+n+")":""}
+function sendMsg(){var v=$("msg").value.trim();if(!v)return;if(!ws||ws.readyState!==1){err("Повідомлення не надіслано","Зараз немає звʼязку із сервером. Зачекай, поки зʼєднання відновиться.");return}wsend(tab==="global"?{t:"gchat",text:v}:{t:"chat",text:v});$("msg").value=""}
 $("send").onclick=sendMsg;$("msg").addEventListener("keydown",function(e){if(e.key==="Enter")sendMsg()});
 function burst(e){for(var i=0;i<3;i++)(function(i){setTimeout(function(){var s=document.createElement("div");s.className="float";s.textContent=e;s.style.left=(10+Math.random()*75)+"%";document.body.appendChild(s);setTimeout(function(){s.remove()},2700)},i*180)})(i)}
 
 // ---------- Черга ----------
 function renderQ(q){var b=$("qbox"),l=$("qlist");l.innerHTML="";b.hidden=!q.length;q.forEach(function(id,i){var d=document.createElement("div");d.className="qi";var im=document.createElement("img");im.src="https://i.ytimg.com/vi/"+encodeURIComponent(id)+"/mqdefault.jpg";im.alt="Відео "+(i+1);var x=document.createElement("button");x.textContent="×";x.setAttribute("aria-label","Прибрати з черги");x.onclick=function(){wsend({t:"dequeue",i:i})};d.appendChild(im);d.appendChild(x);l.appendChild(d)})}
-$("addq").onclick=function(){var id=parseId($("url").value);if(!id){err("Не схоже на посилання YouTube","Встав повне посилання, наприклад https://youtu.be/…");return}wsend({t:"enqueue",id:id});$("url").value=""};
+$("addq").onclick=function(){if(parseDrive($("url").value)){err("Черга працює лише з YouTube","Файл із Google Диска відкривай кнопкою ▶.");return}var id=parseId($("url").value);if(!id){err("Не схоже на посилання YouTube","Встав повне посилання, наприклад https://youtu.be/…");return}wsend({t:"enqueue",id:id});$("url").value=""};
 $("skip").onclick=function(){wsend({t:"next",cur:vid})};
 // ---------- Відео ----------
 function parseId(u){u=(u||"").trim();var m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);if(m)return m[1];return /^[\w-]{11}$/.test(u)?u:null}
 function cmd(f,a){if(ifr&&ifr.contentWindow)ifr.contentWindow.postMessage(JSON.stringify({event:"command",func:f,args:a||""}),"*")}
-function loadVideo(id){
- if(id===vid&&ifr)return;
+function loadVideo(id,src){
+ src=src||"yt";
+ if(id===vid&&ifr&&src===vsrc)return;
+ vsrc=src;$("sync").hidden=src==="drive";$("cd").hidden=src!=="drive";
  vid=id;playing=false;curT=0;lastT=0;hearing=false;
  var p=$("player");p.innerHTML="";
  ifr=document.createElement("iframe");
  ifr.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";ifr.allowFullscreen=true;
+ if(src==="drive"){ifr.src="https://drive.google.com/file/d/"+encodeURIComponent(id)+"/preview";p.appendChild(ifr);return}
  ifr.src="https://www.youtube.com/embed/"+id+"?enablejsapi=1&playsinline=1&rel=0&origin="+encodeURIComponent(location.origin);
  ifr.onload=function(){clearInterval(hs);var n=0;hs=setInterval(function(){
   if(hearing||n++>30){clearInterval(hs);return}
@@ -254,6 +520,7 @@ function loadVideo(id){
  p.appendChild(ifr);
 }
 function applyRemote(s){
+ if(vsrc==="drive")return;
  var now=Date.now();
  if(typeof s.time==="number"&&Math.abs(s.time-curT)>1.2){jumpIgnore=now+3000;cmd("seekTo",[s.time,true]);curT=s.time;lastT=s.time;lastWall=now}
  if(!!s.playing!==playing){
@@ -293,7 +560,21 @@ window.addEventListener("message",function(ev){
   }
  }
 });
-$("go").onclick=function(){var id=parseId($("url").value);if(!id){err("Не схоже на посилання YouTube","Встав повне посилання, наприклад https://www.youtube.com/watch?v=… або https://youtu.be/…");return}loadVideo(id);wsend({t:"load",id:id});sys("Ти вибрав(-ла) відео")};
+function parseDrive(u){var m=(u||"").match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/);return m?m[1]:null}
+$("go").onclick=function(){
+ var raw=$("url").value,did=parseDrive(raw);
+ if(did){loadVideo(did,"drive");wsend({t:"load",id:did,src:"drive"});sys("Ти вибрав(-ла) відео з Google Диска. Пауза там не синхронізується: користуйтесь ⏱ 3-2-1");return}
+ var id=parseId(raw);
+ if(!id){err("Не схоже на посилання","Встав посилання YouTube (https://youtu.be/…) або файл із Google Диска (https://drive.google.com/file/d/…). Для Диска доступ має бути «Усі, хто має посилання».");return}
+ loadVideo(id,"yt");wsend({t:"load",id:id});sys("Ти вибрав(-ла) відео");
+};
+$("cd").onclick=function(){wsend({t:"count"})};
+function countdown(from){
+ toast("⏱ "+from+" запустив(-ла) відлік");
+ var o=document.createElement("div");o.className="cd";document.body.appendChild(o);
+ var seq=["3","2","1","▶"],i=0;
+ (function tick(){if(i>=seq.length){o.remove();return}o.textContent=seq[i++];o.style.animation="none";void o.offsetWidth;o.style.animation="";setTimeout(tick,900)})();
+}
 $("url").addEventListener("keydown",function(e){if(e.key==="Enter")$("go").click()});
 $("sync").onclick=function(){if(!vid){err("Немає відео","Спочатку вибери відео.");return}push("seek");toast("✓ Синхронізовано")};
 
@@ -336,7 +617,8 @@ $("mic").onclick=async function(){
 };
 
 // ---------- Старт ----------
-renderPet();
+if(PET3D)$("petface").classList.add("has3d");
+renderPet();applyPetVis();
 setMode("login");
 if(token&&myName)afterLogin();else show("auth");
 })();

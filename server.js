@@ -65,6 +65,8 @@ function body(req) {
   });
 }
 const rooms = new Map();
+const gLog = [];            // загальний чат: останні 100 повідомлень
+const allClients = new Set(); // усі, хто зараз на сайті
 // Спільний улюбленець кімнати: ситість і любов повільно зменшуються з часом
 function petState(room) {
   const p = room.pet, now = Date.now(), dt = (now - p.ts) / 60000;
@@ -145,6 +147,7 @@ wss.on("connection", (ws, req) => {
 
   const me = { id: String(nextId++), name: who.name, ws, alive: true };
   room.clients.set(me.id, me);
+  allClients.add(me);
   ws.on("pong", () => (me.alive = true));
 
   let video = null;
@@ -152,15 +155,17 @@ wss.on("connection", (ws, req) => {
     video = { ...room.video };
     if (video.playing) video.time += (Date.now() - video.ts) / 1000;
   }
-  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petState(room) });
+  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petState(room), g: gLog.slice(-50), online: allClients.size });
   others(room, me, { t: "join", id: me.id, name: me.name });
+  allClients.forEach((c) => send(c, { t: "online", n: allClients.size }));
 
   ws.on("message", (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const num = (x) => (typeof x === "number" && isFinite(x) ? x : 0);
-    if (m.t === "load" && /^[\w-]{11}$/.test(m.id)) {
-      room.video = { id: m.id, playing: false, time: 0, ts: Date.now() };
-      others(room, me, { t: "load", id: m.id, from: me.name });
+    const drive = m.src === "drive";
+    if (m.t === "load" && typeof m.id === "string" && (drive ? /^[\w-]{20,80}$/ : /^[\w-]{11}$/).test(m.id)) {
+      room.video = { id: m.id, src: drive ? "drive" : "yt", playing: false, time: 0, ts: Date.now() };
+      others(room, me, { t: "load", id: m.id, src: room.video.src, from: me.name });
     } else if (m.t === "enqueue" && /^[\w-]{11}$/.test(m.id)) {
       if (room.queue.length >= 15) return send(me, { t: "error2", msg: "Черга повна: максимум 15 відео." });
       room.queue.push(m.id);
@@ -170,9 +175,17 @@ wss.on("connection", (ws, req) => {
       all(room, { t: "queue", q: room.queue });
     } else if (m.t === "next" && room.queue.length && (!room.video || m.cur === room.video.id)) {
       const id = room.queue.shift();
-      room.video = { id, playing: true, time: 0, ts: Date.now() };
-      all(room, { t: "load", id, play: true, from: me.name });
+      room.video = { id, src: "yt", playing: true, time: 0, ts: Date.now() };
+      all(room, { t: "load", id, src: "yt", play: true, from: me.name });
       all(room, { t: "queue", q: room.queue });
+    } else if (m.t === "gchat" && typeof m.text === "string" && m.text.trim()) {
+      if (Date.now() - (me.lastG || 0) < 1200) return send(me, { t: "error2", msg: "Не так швидко: зачекай секунду." });
+      me.lastG = Date.now();
+      const e = { from: me.name, text: m.text.trim().slice(0, 200) };
+      gLog.push(e); if (gLog.length > 100) gLog.shift();
+      allClients.forEach((c) => send(c, { t: "gchat", from: e.from, text: e.text }));
+    } else if (m.t === "count") {
+      all(room, { t: "count", from: me.name });
     } else if (m.t === "pet" && ["pet", "feed", "play"].includes(m.act)) {
       if (Date.now() - (me.lastPet || 0) < 400) return;
       me.lastPet = Date.now();
@@ -203,6 +216,8 @@ wss.on("connection", (ws, req) => {
   });
   ws.on("close", () => {
     room.clients.delete(me.id);
+    allClients.delete(me);
+    allClients.forEach((c) => send(c, { t: "online", n: allClients.size }));
     others(room, me, { t: "leave", id: me.id, name: me.name });
     if (!room.clients.size) setTimeout(() => { const r = [...rooms].find(([, v]) => v === room); if (r && !room.clients.size) rooms.delete(r[0]); }, 10 * 60e3);
   });
