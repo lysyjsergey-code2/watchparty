@@ -96,6 +96,21 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .petx:hover{background:none;color:var(--text);filter:none}
 .cd{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:30vmin;font-weight:700;color:#fff;text-shadow:0 8px 40px rgba(0,0,0,.65);z-index:90;pointer-events:none;animation:cdpop .9s ease-out}
 @keyframes cdpop{0%{transform:scale(.5);opacity:0}30%{opacity:1;transform:scale(1.1)}100%{opacity:.9;transform:scale(1)}}
+.ptools{display:flex;gap:6px;justify-content:flex-end;margin:-4px 0 6px}
+.mini{padding:4px 11px;font-size:12px;border-radius:99px;font-weight:500}
+.player{margin-left:auto;margin-right:auto}
+#tlog{height:190px;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px;font-size:14px}
+.schips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chip{background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:12.5px}
+.chip b{color:var(--accent)}
+.sh{font-size:12.5px;color:var(--muted);margin:4px 0}
+.srow{display:flex;justify-content:space-between;gap:8px;padding:5px 2px;border-bottom:1px solid var(--line);font-size:14px}
+.srow.me{color:var(--accent)}
+.srow span:last-child{color:var(--muted);white-space:nowrap}
+footer{margin:26px 0 6px;text-align:center;font-size:12.5px;color:var(--muted);line-height:1.6}
+footer b{color:var(--text);font-weight:600}
+.mutebtn{background:none;border:0;padding:0 4px;margin-left:6px;font-size:12px;opacity:.45;cursor:pointer}
+.mutebtn:hover{opacity:1;background:none;filter:none}
 </style>
 </head>
 <body>
@@ -117,12 +132,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
  <div class="top"><h1 style="margin:0">🍿 Привіт, <span id="hi"></span></h1><button class="ghost" id="logout">Вийти</button></div>
  <div class="card"><h2>Нова кімната</h2><button id="mk" style="width:100%">Створити кімнату</button></div>
  <div class="card"><h2>Є код від друга?</h2><div class="row"><input id="code" placeholder="Код (5 символів)" maxlength="5" style="text-transform:uppercase"><button id="jn">Зайти</button></div></div>
+ <div class="card"><h2>📊 Статистика сайту</h2><div id="lsbox">Завантаження…</div></div>
 </section>
 
 <section id="room" hidden>
  <div class="top"><div><b>Кімната <span id="rc"></span></b><div class="who" id="who"></div></div><div class="row"><button class="ghost" id="inv">🔗 Запросити</button><button class="ghost" id="leave">Вийти</button></div></div>
  <div class="row"><input id="url" placeholder="Посилання YouTube або Google Диск" inputmode="url"><button id="go">▶</button><button class="ghost" id="addq" title="Додати в чергу">➕</button></div>
  <div class="player" id="player"><div class="empty">Встав посилання на відео. Для YouTube пауза, старт і перемотка синхронізуються в усіх.</div></div>
+ <div class="ptools"><button class="mini ghost" id="ratio">⤢ 16:9</button><button class="mini ghost" id="fs">⛶ На весь екран</button></div>
  <div class="pet" id="petcard">
   <button class="petx" id="petx" aria-label="Сховати улюбленця" title="Сховати">×</button>
   <div class="petface" id="petface"><canvas id="petcanvas" width="150" height="150"></canvas><span id="petem">🐱</span><div class="bubble" id="bubble" hidden></div></div>
@@ -132,14 +149,15 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
   <div class="petbtns"><button class="ghost" data-act="pet">🤲 Погладити</button><button class="ghost" data-act="feed">🍖 Нагодувати</button><button class="ghost" data-act="play">🧶 Пограти</button></div>
  </div>
  <div class="chat">
-  <div class="tabs"><button class="tab on" data-tab="room">💬 Кімната<i class="dot" id="rdot" hidden></i></button><button class="tab" data-tab="global">🌍 Всі <span id="onl"></span><i class="dot" id="gdot" hidden></i></button></div>
-  <div class="row" style="margin-bottom:8px"><input id="msg" placeholder="Повідомлення в кімнату…" maxlength="300"><button id="send">➤</button></div>
-  <div id="log"></div><div id="glog" hidden></div>
+  <div class="tabs"><button class="tab on" data-tab="room">💬 Кімната<i class="dot" id="rdot" hidden></i></button><button class="tab" data-tab="global">🌍 Всі <span id="onl"></span><i class="dot" id="gdot" hidden></i></button><button class="tab" data-tab="top">🏆 Топ</button></div>
+  <div class="row" id="mrow" style="margin-bottom:8px"><input id="msg" placeholder="Повідомлення в кімнату…" maxlength="300"><button id="send">➤</button></div>
+  <div id="log"></div><div id="glog" hidden></div><div id="tlog" hidden></div>
  </div>
  <div class="emojis" id="emojis"></div>
  <div class="tools"><button class="ghost" id="sync">🔄 Синхронізувати</button><button class="ghost" id="cd" hidden>⏱ 3-2-1</button><button class="ghost" id="hug">🤗 Обійми</button><button class="ghost" id="mic">🎤 Мікрофон вимкнено</button><button class="ghost" id="tpet">🐱 Сховати</button></div>
  <div id="qbox" hidden><div class="who" style="margin-bottom:6px">Черга <button class="ghost" id="skip" style="padding:4px 10px;font-size:13px;margin-left:8px">⏭ Далі</button></div><div id="qlist"></div></div>
 </section>
+<footer id="foot">Завантаження…</footer>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -379,9 +397,9 @@ var token=localStorage.getItem("wp_tok"),myName=localStorage.getItem("wp_name");
 var ws=null,roomCode=null,leaving=false,tries=0,myId=null,peers={};
 var vsrc="yt",vid=null,ifr=null,playing=false,curT=0,lastT=0,lastWall=0,hearing=false,hs=null,pending=null,pendT=null,jumpIgnore=0;
 var EMO=["❤️","😂","😮","😢","🔥","👏","🥰","🍿"];
-var mode="login";var PET3D=window.Pet3D||null;var tab="room";
+var mode="login";var isAdmin=false;var PET3D=window.Pet3D||null;var tab="room";
 
-function show(s){["auth","lobby","room"].forEach(function(x){$(x).hidden=x!==s})}
+function show(s){["auth","lobby","room"].forEach(function(x){$(x).hidden=x!==s});if(s==="lobby")loadStats($("lsbox"),5)}
 function err(title,msg){var e=$("err");if(!title){e.hidden=true;return}$("errT").textContent=title;$("errM").textContent=msg||"";e.hidden=false;clearTimeout(err.t);err.t=setTimeout(function(){e.hidden=true},15000)}
 window.err=err;
 function line(cls,name,text,box){var d=document.createElement("div");d.className=cls||"";if(name){var b=document.createElement("b");b.textContent=name+": ";d.appendChild(b)}d.appendChild(document.createTextNode(text));var l=box||$("log");l.insertBefore(d,l.firstChild);l.scrollTop=0;while(l.children.length>200)l.removeChild(l.lastChild)}
@@ -441,7 +459,7 @@ function connect(){
 function who(){var n=Object.keys(peers).map(function(k){return peers[k]});$("who").textContent="Тут: ти"+(n.length?", "+n.join(", "):" (поки сам/сама — надішли запрошення)")}
 
 function onMsg(m){
- if(m.t==="welcome"){myId=m.you;$("glog").innerHTML="";line("sys","","Тут пишуть усі, хто зараз на сайті. Не діліться особистим 🙂",$("glog"));(m.g||[]).forEach(function(x){gline(x.from,x.text)});setOnline(m.online||0);peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();sys("Ти в кімнаті 🎉");renderQ(m.queue||[]);if(m.pet){pet=m.pet;renderPet()}if(m.video){loadVideo(m.video.id,m.video.src||"yt");setTimeout(function(){applyRemote(m.video)},2500)}}
+ if(m.t==="welcome"){myId=m.you;isAdmin=!!m.admin;$("glog").innerHTML="";line("sys","","Тут пишуть усі, хто зараз на сайті. Не діліться особистим 🙂",$("glog"));(m.g||[]).forEach(function(x){gline(x.from,x.text)});setOnline(m.online||0);peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();sys("Ти в кімнаті 🎉");renderQ(m.queue||[]);if(m.pet){pet=m.pet;renderPet()}if(m.video){loadVideo(m.video.id,m.video.src||"yt");setTimeout(function(){applyRemote(m.video)},2500)}}
  else if(m.t==="join"){peers[m.id]=m.name;who();sys(m.name+" приєднався(-лась) 👋");callPeer(m.id)}
  else if(m.t==="leave"){delete peers[m.id];who();sys(m.name+" вийшов(-ла)");closePeer(m.id)}
  else if(m.t==="load"){loadVideo(m.id,m.src||"yt");if(m.src==="drive")sys("Google Диск: пауза не синхронізується — користуйтесь ⏱ 3-2-1");sys(m.play?"Наступне відео з черги ⏭":m.from+" вибрав(-ла) відео 🎬");if(m.play)setTimeout(function(){applyRemote({playing:true,time:0})},2500)}
@@ -450,6 +468,7 @@ function onMsg(m){
  else if(m.t==="hug"){glow();burst("🤗");toast("🤗 "+m.from+" тебе обіймає");sys(m.from+" надіслав(-ла) обійми 🤗")}
  else if(m.t==="gchat"){gline(m.from,m.text);if(m.from!==myName)bump("global")}
  else if(m.t==="online"){setOnline(m.n)}
+ else if(m.t==="toast"){toast(m.msg)}
  else if(m.t==="count"){countdown(m.from)}
  else if(m.t==="error2"){err("Не вдалося",m.msg)}
  else if(m.t==="state"){applyRemote(m);sys((m.why==="pause"?"⏸ ":m.why==="play"?"▶️ ":"⏩ ")+m.from+(m.why==="pause"?" поставив(-ла) на паузу":m.why==="play"?" запустив(-ла)":" перемотав(-ла)"))}
@@ -486,10 +505,30 @@ setInterval(function(){if(ws&&ws.readyState===1&&roomCode)wsend({t:"petget"})},6
 
 // ---------- Чат і реакції ----------
 EMO.forEach(function(e){var b=document.createElement("button");b.textContent=e;b.onclick=function(){wsend({t:"emoji",e:e})};$("emojis").appendChild(b)});
-function setTab(t){tab=t;$("log").hidden=t!=="room";$("glog").hidden=t!=="global";Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){b.classList.toggle("on",b.getAttribute("data-tab")===t)});$(t==="room"?"rdot":"gdot").hidden=true;$("msg").placeholder=t==="room"?"Повідомлення в кімнату…":"Повідомлення всім на сайті…"}
+function setTab(t){tab=t;$("log").hidden=t!=="room";$("glog").hidden=t!=="global";$("tlog").hidden=t!=="top";$("mrow").hidden=t==="top";Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){b.classList.toggle("on",b.getAttribute("data-tab")===t)});if(t!=="top")$(t==="room"?"rdot":"gdot").hidden=true;$("msg").placeholder=t==="room"?"Повідомлення в кімнату…":"Повідомлення всім на сайті…";if(t==="top")loadStats($("tlog"),10)}
 Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){b.onclick=function(){setTab(b.getAttribute("data-tab"))}});
-function gline(name,text){line(name===myName?"mine":"",name,text,$("glog"))}
+function gline(name,text){
+ line(name===myName?"mine":"",name,text,$("glog"));
+ if(isAdmin&&name!==myName){var d=$("glog").firstChild,b=document.createElement("button");b.className="mutebtn";b.textContent="🔇";b.title="Замутити";
+  b.onclick=function(){var v=prompt("Замутити "+name+" на скільки хвилин? (0 = назавжди)","60");if(v===null)return;var n=parseInt(v,10);if(isNaN(n)||n<0){toast("Введи число хвилин");return}wsend({t:"mute",name:name,minutes:n})};
+  d.appendChild(b)}
+}
 function bump(w){if(tab!==w)$(w==="room"?"rdot":"gdot").hidden=false}
+function fmtDur(sec){return sec<3600?Math.max(0,Math.round(sec/60))+" хв":(sec/3600).toFixed(1).replace(".",",")+" год"}
+function renderStats(box,d,limit){
+ box.innerHTML="";
+ var chips=document.createElement("div");chips.className="schips";
+ [["👥 Сьогодні заходило",d.today],["🟢 Зараз онлайн",d.online]].forEach(function(x){var ch=document.createElement("div");ch.className="chip";ch.appendChild(document.createTextNode(x[0]+": "));var b=document.createElement("b");b.textContent=x[1];ch.appendChild(b);chips.appendChild(ch)});
+ box.appendChild(chips);
+ var h=document.createElement("div");h.className="sh";h.textContent="🏆 Топ за часом на сайті";box.appendChild(h);
+ if(!d.top.length){var e=document.createElement("div");e.className="sh";e.textContent="Поки ніхто не набрав часу.";box.appendChild(e)}
+ d.top.slice(0,limit).forEach(function(x,i){var row=document.createElement("div");row.className="srow"+(x.name===myName?" me":"");var n=document.createElement("span");n.textContent=(["🥇","🥈","🥉"][i]||(i+1)+".")+" "+x.name;var t=document.createElement("span");t.textContent=fmtDur(x.seconds);row.appendChild(n);row.appendChild(t);box.appendChild(row)});
+}
+async function loadStats(box,limit){
+ try{var r=await fetch("/api/stats",{headers:{Authorization:"Bearer "+token}});if(!r.ok)throw 0;renderStats(box,await r.json(),limit)}
+ catch(e){box.textContent="Не вдалося завантажити статистику. Спробуй пізніше."}
+}
+setInterval(function(){if(tab==="top"&&!$("room").hidden)loadStats($("tlog"),10)},60000);
 function setOnline(n){$("onl").textContent=n>0?"("+n+")":""}
 function sendMsg(){var v=$("msg").value.trim();if(!v)return;if(!ws||ws.readyState!==1){err("Повідомлення не надіслано","Зараз немає звʼязку із сервером. Зачекай, поки зʼєднання відновиться.");return}wsend(tab==="global"?{t:"gchat",text:v}:{t:"chat",text:v});$("msg").value=""}
 $("send").onclick=sendMsg;$("msg").addEventListener("keydown",function(e){if(e.key==="Enter")sendMsg()});
@@ -505,7 +544,7 @@ function cmd(f,a){if(ifr&&ifr.contentWindow)ifr.contentWindow.postMessage(JSON.s
 function loadVideo(id,src){
  src=src||"yt";
  if(id===vid&&ifr&&src===vsrc)return;
- vsrc=src;$("sync").hidden=src==="drive";$("cd").hidden=src!=="drive";
+ vsrc=src;if(!ratTouched){ratI=src==="drive"?1:0;applyRatio()}$("sync").hidden=src==="drive";$("cd").hidden=src!=="drive";
  vid=id;playing=false;curT=0;lastT=0;hearing=false;
  var p=$("player");p.innerHTML="";
  ifr=document.createElement("iframe");
@@ -568,6 +607,10 @@ $("go").onclick=function(){
  if(!id){err("Не схоже на посилання","Встав посилання YouTube (https://youtu.be/…) або файл із Google Диска (https://drive.google.com/file/d/…). Для Диска доступ має бути «Усі, хто має посилання».");return}
  loadVideo(id,"yt");wsend({t:"load",id:id});sys("Ти вибрав(-ла) відео");
 };
+var RAT=[["16:9",16/9],["4:3",4/3],["1:1",1],["3:4",3/4],["9:16",9/16]],ratI=0,ratTouched=false;
+function applyRatio(){var q=RAT[ratI],p=$("player");p.style.aspectRatio=String(q[1]);p.style.width="min(100%,"+(78*q[1]).toFixed(1)+"vh)";$("ratio").textContent="⤢ "+q[0]}
+$("ratio").onclick=function(){ratTouched=true;ratI=(ratI+1)%RAT.length;applyRatio();toast("Формат плеєра: "+RAT[ratI][0])};
+$("fs").onclick=function(){var p=$("player"),f=p.requestFullscreen||p.webkitRequestFullscreen;if(!f){toast("Повний екран недоступний у цьому браузері");return}try{var pr=f.call(p);if(pr&&pr.catch)pr.catch(function(){toast("Не вдалося відкрити на весь екран")})}catch(e){toast("Не вдалося відкрити на весь екран")}};
 $("cd").onclick=function(){wsend({t:"count"})};
 function countdown(from){
  toast("⏱ "+from+" запустив(-ла) відлік");
@@ -618,7 +661,9 @@ $("mic").onclick=async function(){
 
 // ---------- Старт ----------
 if(PET3D)$("petface").classList.add("has3d");
-renderPet();applyPetVis();
+renderPet();applyPetVis();applyRatio();
+async function loadSummary(){try{var r=await fetch("/api/summary");if(!r.ok)throw 0;var d=await r.json();var f=$("foot");f.innerHTML="";[["👋 Приєдналось сьогодні",d.newToday],["👥 Усього людей",d.users],["🟢 Зараз онлайн",d.online]].forEach(function(x,i){if(i)f.appendChild(document.createTextNode(" · "));f.appendChild(document.createTextNode(x[0]+": "));var b=document.createElement("b");b.textContent=x[1];f.appendChild(b)})}catch(e){$("foot").textContent=""}}
+loadSummary();setInterval(loadSummary,120000);
 setMode("login");
 if(token&&myName)afterLogin();else show("auth");
 })();

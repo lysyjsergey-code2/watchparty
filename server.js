@@ -8,26 +8,83 @@ fs.mkdirSync(DATA, { recursive: true });
 const DB_URL = process.env.DATABASE_URL;
 const UF = path.join(DATA, "users.json"), SF = path.join(DATA, "secret.txt");
 
-// Сховище акаунтів: Postgres (якщо є DATABASE_URL), інакше файл
+// Сховище: Postgres (якщо є DATABASE_URL), інакше файли в папці data
+const dayKey = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" }); // 2026-12-19
 let store;
 if (DB_URL) {
   const { Pool } = require("pg");
   const pool = new Pool({ connectionString: DB_URL, ssl: { rejectUnauthorized: false }, max: 4 });
   pool.on("error", (e) => console.error("Помилка бази (ігнорую):", e.message));
-  const ready = pool.query("CREATE TABLE IF NOT EXISTS users (key TEXT PRIMARY KEY, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL)");
-  ready.then(() => console.log("База даних підключена, таблиця users готова"), (e) => console.error("НЕ ВДАЛОСЯ підключитись до бази:", e.message));
+  const q = (sql, p) => pool.query(sql, p);
+  const ready = (async () => {
+    await q("CREATE TABLE IF NOT EXISTS users (key TEXT PRIMARY KEY, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL)");
+    await q("ALTER TABLE users ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now()");
+    await q("CREATE TABLE IF NOT EXISTS usage (key TEXT PRIMARY KEY, name TEXT NOT NULL, seconds DOUBLE PRECISION NOT NULL DEFAULT 0)");
+    await q("CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (day, key))");
+    await q("CREATE TABLE IF NOT EXISTS mutes (key TEXT PRIMARY KEY, name TEXT NOT NULL, until_ms BIGINT NOT NULL)");
+    await q("CREATE TABLE IF NOT EXISTS gchat (id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL, ts TIMESTAMPTZ NOT NULL DEFAULT now())");
+  })();
+  ready.then(() => console.log("База даних підключена, таблиці готові"), (e) => console.error("НЕ ВДАЛОСЯ підключитись до бази:", e.message));
+  let msgN = 0;
   store = {
-    async get(k) { await ready; const r = await pool.query("SELECT name,salt,hash FROM users WHERE key=$1", [k]); return r.rows[0] || null; },
-    async create(k, u) { await ready; const r = await pool.query("INSERT INTO users(key,name,salt,hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", [k, u.name, u.salt, u.hash]); return r.rowCount === 1; },
+    async get(k) { await ready; return (await q("SELECT name,salt,hash FROM users WHERE key=$1", [k])).rows[0] || null; },
+    async create(k, u) { await ready; return (await q("INSERT INTO users(key,name,salt,hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", [k, u.name, u.salt, u.hash])).rowCount === 1; },
+    async addMsg(e) {
+      await ready; await q("INSERT INTO gchat(name,text) VALUES($1,$2)", [e.from, e.text]);
+      if (++msgN % 50 === 0) await q("DELETE FROM gchat WHERE ts < now() - interval '30 days' OR id <= (SELECT COALESCE(MAX(id),0) - 1000 FROM gchat)");
+    },
+    async recentMsgs(n) { await ready; return (await q("SELECT name,text FROM (SELECT id,name,text FROM gchat ORDER BY id DESC LIMIT $1) t ORDER BY id ASC", [n])).rows.map((r) => ({ from: r.name, text: r.text })); },
+    async visit(d, k) { await ready; await q("INSERT INTO visits(day,key) VALUES($1,$2) ON CONFLICT DO NOTHING", [d, k]); },
+    async addSeconds(batch) { await ready; for (const [k, v] of batch) await q("INSERT INTO usage(key,name,seconds) VALUES($1,$2,$3) ON CONFLICT (key) DO UPDATE SET seconds = usage.seconds + EXCLUDED.seconds, name = EXCLUDED.name", [k, v.name, v.sec]); },
+    async setMute(k, name, until) { await ready; await q("INSERT INTO mutes(key,name,until_ms) VALUES($1,$2,$3) ON CONFLICT (key) DO UPDATE SET name=EXCLUDED.name, until_ms=EXCLUDED.until_ms", [k, name, Math.round(until)]); },
+    async delMute(k) { await ready; await q("DELETE FROM mutes WHERE key=$1", [k]); },
+    async allMutes() { await ready; return (await q("SELECT key,name,until_ms FROM mutes")).rows.map((r) => ({ key: r.key, name: r.name, until: Number(r.until_ms) })); },
+    async top(n) { await ready; return (await q("SELECT key,name,seconds FROM usage ORDER BY seconds DESC LIMIT $1", [n])).rows; },
+    async visitorsOn(d) { await ready; return (await q("SELECT count(*)::int AS c FROM visits WHERE day=$1", [d])).rows[0].c; },
+    async daily(n) { await ready; return (await q("SELECT day, count(*)::int AS count FROM visits GROUP BY day ORDER BY day DESC LIMIT $1", [n])).rows; },
+    async counts(d) {
+      await ready;
+      const one = async (sql, p) => (await q(sql, p)).rows[0].c;
+      return {
+        users: await one("SELECT count(*)::int AS c FROM users"),
+        newToday: await one("SELECT count(*)::int AS c FROM users WHERE to_char(created_at AT TIME ZONE 'Europe/Kyiv','YYYY-MM-DD')=$1", [d]),
+        messages: await one("SELECT count(*)::int AS c FROM gchat"),
+        messagesToday: await one("SELECT count(*)::int AS c FROM gchat WHERE to_char(ts AT TIME ZONE 'Europe/Kyiv','YYYY-MM-DD')=$1", [d]),
+        totalSeconds: await one("SELECT COALESCE(sum(seconds),0)::float AS c FROM usage"),
+      };
+    },
   };
-  console.log("Акаунти зберігаються в базі даних (Postgres)");
+  console.log("Дані зберігаються в базі даних (Postgres)");
 } else {
   const users = fs.existsSync(UF) ? JSON.parse(fs.readFileSync(UF, "utf8")) : {};
+  const STF = path.join(DATA, "stats.json");
+  const st = fs.existsSync(STF) ? JSON.parse(fs.readFileSync(STF, "utf8")) : { usage: {}, visits: {}, msgs: [], mutes: {} };
+  const saveSt = () => fs.writeFileSync(STF, JSON.stringify(st));
+  const kyiv = (ts) => new Date(ts).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
   store = {
     async get(k) { return users[k] || null; },
-    async create(k, u) { if (users[k]) return false; users[k] = u; fs.writeFileSync(UF, JSON.stringify(users)); return true; },
+    async create(k, u) { if (users[k]) return false; users[k] = { ...u, created: Date.now() }; fs.writeFileSync(UF, JSON.stringify(users)); return true; },
+    async addMsg(e) { st.msgs.push({ name: e.from, text: e.text, ts: Date.now() }); if (st.msgs.length > 1000) st.msgs.splice(0, st.msgs.length - 1000); saveSt(); },
+    async recentMsgs(n) { return st.msgs.slice(-n).map((x) => ({ from: x.name, text: x.text })); },
+    async visit(d, k) { const a = (st.visits[d] = st.visits[d] || []); if (!a.includes(k)) { a.push(k); saveSt(); } },
+    async addSeconds(batch) { batch.forEach(([k, v]) => { const u = (st.usage[k] = st.usage[k] || { name: v.name, seconds: 0 }); u.name = v.name; u.seconds += v.sec; }); saveSt(); },
+    async setMute(k, name, until) { (st.mutes = st.mutes || {})[k] = { name, until }; saveSt(); },
+    async delMute(k) { if (st.mutes) delete st.mutes[k]; saveSt(); },
+    async allMutes() { return Object.entries(st.mutes || {}).map(([key, m]) => ({ key, name: m.name, until: m.until })); },
+    async top(n) { return Object.entries(st.usage).map(([key, u]) => ({ key, name: u.name, seconds: u.seconds })).sort((a, b) => b.seconds - a.seconds).slice(0, n); },
+    async visitorsOn(d) { return (st.visits[d] || []).length; },
+    async daily(n) { return Object.keys(st.visits).sort().reverse().slice(0, n).map((day) => ({ day, count: st.visits[day].length })); },
+    async counts(d) {
+      return {
+        users: Object.keys(users).length,
+        newToday: Object.values(users).filter((u) => u.created && kyiv(u.created) === d).length,
+        messages: st.msgs.length,
+        messagesToday: st.msgs.filter((m) => kyiv(m.ts) === d).length,
+        totalSeconds: Object.values(st.usage).reduce((a, u) => a + u.seconds, 0),
+      };
+    },
   };
-  console.log("Акаунти зберігаються у файлі " + UF);
+  console.log("Дані зберігаються у файлах у папці " + DATA);
 }
 
 let SECRET = process.env.SECRET;
@@ -54,6 +111,102 @@ const verify = (tok) => {
   } catch { return null; }
 };
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString("hex");
+// Адміни: Sergey завжди, плюс будь-які імена через ADMIN_USER (через кому)
+const ADMINS = new Set(["sergey", ...(process.env.ADMIN_USER || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)]);
+
+// --- облік візитів і часу на сайті ---
+const seenVisit = new Set();
+function markVisit(key) {
+  const d = dayKey(), k = d + "|" + key;
+  if (seenVisit.has(k)) return;
+  if (seenVisit.size > 5000) seenVisit.clear();
+  seenVisit.add(k);
+  store.visit(d, key).catch((e) => console.error("visit:", e.message));
+}
+const pend = new Map(); // key -> {name, sec}: час, ще не записаний у базу
+const primary = (me) => { for (const c of allClients) if (c.key === me.key) return c === me; return true; }; // кілька вкладок = один користувач
+function credit(me) {
+  const now = Date.now(), sec = Math.min((now - me.mark) / 1000, 660);
+  me.mark = now;
+  if (sec <= 0 || !primary(me)) return;
+  const p = pend.get(me.key) || { name: me.name, sec: 0 };
+  p.sec += sec; p.name = me.name; pend.set(me.key, p);
+}
+async function flush() {
+  allClients.forEach(credit);
+  if (!pend.size) return;
+  const batch = [...pend]; pend.clear();
+  try { await store.addSeconds(batch); }
+  catch (e) { console.error("Не вдалося зберегти статистику:", e.message); batch.forEach(([k, v]) => { const p = pend.get(k) || { name: v.name, sec: 0 }; p.sec += v.sec; pend.set(k, p); }); }
+}
+let flushT = null;
+const soonFlush = () => { clearTimeout(flushT); flushT = setTimeout(flush, 3000); };
+setInterval(flush, 10 * 60e3); // рідко, щоб безкоштовна база могла «засинати»
+process.on("SIGTERM", () => flush().finally(() => process.exit(0)));
+const mutes = new Map(); // key -> {name, until}
+store.allMutes().then((rows) => rows.forEach((r) => mutes.set(r.key, { name: r.name, until: r.until })), (e) => console.error("allMutes:", e.message));
+function muteLeft(key) {
+  const m = mutes.get(key);
+  if (!m) return 0;
+  if (m.until <= Date.now()) { mutes.delete(key); store.delMute(key).catch(() => {}); return 0; }
+  return m.until;
+}
+const untilText = (u) => u >= 8e15 ? "назавжди" : "до " + new Date(u).toLocaleString("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+function tellUser(key, msg) { allClients.forEach((c) => { if (c.key === key) send(c, { t: "toast", msg }); }); }
+async function doMute(name, minutes) {
+  const key = String(name || "").trim().toLowerCase();
+  if (!key) return { error: "Вкажи імʼя акаунта." };
+  if (ADMINS.has(key)) return { error: "Адміна замутити не можна." };
+  const u = await store.get(key);
+  if (!u) return { error: "Акаунта «" + name + "» не існує." };
+  const until = minutes > 0 ? Date.now() + minutes * 60000 : 9e15;
+  mutes.set(key, { name: u.name, until });
+  await store.setMute(key, u.name, until);
+  tellUser(key, "🔇 Адмін вимкнув тобі чат " + untilText(until));
+  return { ok: true, name: u.name, until };
+}
+async function doUnmute(name) {
+  const key = String(name || "").trim().toLowerCase();
+  if (!mutes.has(key)) return { error: "Цей акаунт не в муті." };
+  const nm = mutes.get(key).name;
+  mutes.delete(key); await store.delMute(key);
+  tellUser(key, "🔊 Адмін зняв з тебе мут");
+  return { ok: true, name: nm };
+}
+let sumCache = { t: 0, v: null };
+async function summary() {
+  if (Date.now() - sumCache.t > 120000) {
+    const d = dayKey(), c = await store.counts(d);
+    sumCache = { t: Date.now(), v: { today: await store.visitorsOn(d), newToday: c.newToday, users: c.users } };
+  }
+  return { ...sumCache.v, online: onlineN() };
+}
+const onlineN = () => new Set([...allClients].map((c) => c.key)).size;
+
+async function topList(n) {
+  const rows = await store.top(40), now = Date.now();
+  const map = new Map(rows.map((r) => [r.key, { name: r.name, seconds: r.seconds }]));
+  const add = (k, name, sec) => { const e = map.get(k) || { name, seconds: 0 }; e.seconds += sec; map.set(k, e); };
+  pend.forEach((v, k) => add(k, v.name, v.sec));
+  const seen = new Set();
+  allClients.forEach((c) => { if (seen.has(c.key)) return; seen.add(c.key); add(c.key, c.name, (now - c.mark) / 1000); });
+  return [...map.values()].sort((a, b) => b.seconds - a.seconds).slice(0, n).map((e) => ({ name: e.name, seconds: Math.round(e.seconds) }));
+}
+async function publicStats() {
+  return { today: await store.visitorsOn(dayKey()), online: onlineN(), top: await topList(10) };
+}
+async function adminStats() {
+  const d = dayKey(), c = await store.counts(d);
+  const list = [...rooms].filter(([, r]) => r.clients.size).map(([code, r]) => ({ code, people: [...r.clients.values()].map((x) => x.name), video: r.video ? r.video.src : null }));
+  return {
+    day: d, users: c.users, newToday: c.newToday, today: await store.visitorsOn(d), online: onlineN(),
+    roomsActive: list.length, roomsTotal: rooms.size, rooms: list,
+    messages: c.messages, messagesToday: c.messagesToday,
+    totalSeconds: Math.round(c.totalSeconds), daily: (await store.daily(14)).reverse(),
+    top: await topList(20), uptime: Math.round(process.uptime()),
+    mutes: [...mutes].filter(([k]) => muteLeft(k)).map(([, m]) => ({ name: m.name, until: m.until >= 8e15 ? null : m.until })),
+  };
+}
 
 // --- HTTP ---
 const fails = new Map(); // простий захист від підбору пароля
@@ -65,7 +218,8 @@ function body(req) {
   });
 }
 const rooms = new Map();
-const gLog = [];            // загальний чат: останні 100 повідомлень
+const gLog = [];            // загальний чат: останні 100 повідомлень (зберігаються в базі на 30 днів)
+store.recentMsgs(100).then((r) => gLog.push(...r), (e) => console.error("recentMsgs:", e.message));
 const allClients = new Set(); // усі, хто зараз на сайті
 // Спільний улюбленець кімнати: ситість і любов повільно зменшуються з часом
 function petState(room) {
@@ -81,19 +235,20 @@ function newCode() {
   return c;
 }
 
+function servePage(res, name) {
+  const f = [path.join(__dirname, "public", name), path.join(__dirname, name)].find((p) => fs.existsSync(p));
+  if (!f) {
+    res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+    return res.end("Файл " + name + " не знайдено в репозиторії. Завантаж його на GitHub (в корінь або в папку public).");
+  }
+  const html = fs.readFileSync(f);
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(html);
+}
+
 const server = http.createServer(async (req, res) => {
   try {
-    if (req.method === "GET" && (req.url === "/" || req.url.startsWith("/?") || req.url.startsWith("/#"))) {
-      const cands = [path.join(__dirname, "public", "index.html"), path.join(__dirname, "index.html")];
-      const f = cands.find((p) => fs.existsSync(p));
-      if (!f) {
-        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-        return res.end("Файл index.html не знайдено в репозиторії. Завантаж index.html на GitHub (в корінь або в папку public).");
-      }
-      const html = fs.readFileSync(f);
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      return res.end(html);
-    }
+    if (req.method === "GET" && (req.url === "/" || req.url.startsWith("/?") || req.url.startsWith("/#"))) return servePage(res, "index.html");
     if (req.method === "POST" && (req.url === "/api/register" || req.url === "/api/login")) {
       const ip = req.socket.remoteAddress;
       const f = fails.get(ip) || { n: 0, t: 0 };
@@ -107,6 +262,7 @@ const server = http.createServer(async (req, res) => {
         const salt = crypto.randomBytes(16).toString("hex");
         const nu = { name: name.trim(), salt, hash: hash(password, salt) };
         if (!(await store.create(key, nu))) return json(res, 409, { error: "Таке імʼя вже зайняте. Обери інше або увійди." });
+        markVisit(key);
         return json(res, 200, { token: sign(key, nu.name), name: nu.name });
       }
       const u = await store.get(key);
@@ -115,6 +271,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 401, { error: "Невірне імʼя або пароль." });
       }
       fails.delete(ip);
+      markVisit(key);
       return json(res, 200, { token: sign(key, u.name), name: u.name });
     }
     if (req.method === "POST" && req.url === "/api/room") {
@@ -125,6 +282,24 @@ const server = http.createServer(async (req, res) => {
       setTimeout(() => { const r = rooms.get(code); if (r && !r.clients.size) rooms.delete(code); }, 10 * 60e3);
       return json(res, 200, { code });
     }
+    if (req.method === "GET" && (req.url === "/admin" || req.url.startsWith("/admin?"))) return servePage(res, "admin.html");
+    if (req.method === "GET" && req.url === "/api/stats") {
+      if (!verify((req.headers.authorization || "").replace("Bearer ", ""))) return json(res, 401, { error: "Сесія закінчилась. Увійди знову." });
+      return json(res, 200, await publicStats());
+    }
+    if (req.url.startsWith("/api/admin/")) {
+      const who = verify((req.headers.authorization || "").replace("Bearer ", ""));
+      if (!who) return json(res, 401, { error: "Спочатку увійди на головній сторінці сайту, потім онови цю сторінку." });
+      if (!ADMINS.has(who.key)) return json(res, 403, { error: "У акаунта «" + who.name + "» немає доступу до адмінки." });
+      if (req.method === "GET" && req.url === "/api/admin/stats") return json(res, 200, await adminStats());
+      if (req.method === "POST" && (req.url === "/api/admin/mute" || req.url === "/api/admin/unmute")) {
+        const b = await body(req);
+        const mins = Math.min(Math.max(Number(b.minutes) || 0, 0), 525600);
+        const r = req.url.endsWith("/unmute") ? await doUnmute(b.name) : await doMute(b.name, mins);
+        return json(res, r.error ? 400 : 200, r);
+      }
+    }
+    if (req.method === "GET" && req.url === "/api/summary") return json(res, 200, await summary());
     json(res, 404, { error: "Сторінку не знайдено." });
   } catch (e) { if (res.headersSent) return res.end(); if (!e) return json(res, 400, { error: "Некоректний запит." }); console.error(e); json(res, 500, { error: "Помилка сервера. Спробуй ще раз за хвилину." }); }
 });
@@ -145,9 +320,10 @@ wss.on("connection", (ws, req) => {
   if (!room) return fail(ws, 4404, "Кімнату не знайдено. Перевір код або створи нову — кімната зникає, якщо в ній нікого немає 10 хвилин.");
   if (room.clients.size >= 6) return fail(ws, 4403, "У кімнаті вже 6 людей — це максимум.");
 
-  const me = { id: String(nextId++), name: who.name, ws, alive: true };
+  const me = { id: String(nextId++), name: who.name, key: who.key, ws, alive: true, mark: Date.now() };
   room.clients.set(me.id, me);
   allClients.add(me);
+  markVisit(me.key);
   ws.on("pong", () => (me.alive = true));
 
   let video = null;
@@ -155,13 +331,14 @@ wss.on("connection", (ws, req) => {
     video = { ...room.video };
     if (video.playing) video.time += (Date.now() - video.ts) / 1000;
   }
-  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petState(room), g: gLog.slice(-50), online: allClients.size });
+  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petState(room), g: gLog.slice(-50), online: onlineN(), admin: ADMINS.has(me.key) });
   others(room, me, { t: "join", id: me.id, name: me.name });
-  allClients.forEach((c) => send(c, { t: "online", n: allClients.size }));
+  allClients.forEach((c) => send(c, { t: "online", n: onlineN() }));
 
   ws.on("message", (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const num = (x) => (typeof x === "number" && isFinite(x) ? x : 0);
+    const guardMute = () => { const u = muteLeft(me.key); if (!u) return false; send(me, { t: "error2", msg: "Тебе замутили в чатах " + untilText(u) + "." }); return true; };
     const drive = m.src === "drive";
     if (m.t === "load" && typeof m.id === "string" && (drive ? /^[\w-]{20,80}$/ : /^[\w-]{11}$/).test(m.id)) {
       room.video = { id: m.id, src: drive ? "drive" : "yt", playing: false, time: 0, ts: Date.now() };
@@ -178,11 +355,16 @@ wss.on("connection", (ws, req) => {
       room.video = { id, src: "yt", playing: true, time: 0, ts: Date.now() };
       all(room, { t: "load", id, src: "yt", play: true, from: me.name });
       all(room, { t: "queue", q: room.queue });
+    } else if ((m.t === "mute" || m.t === "unmute") && ADMINS.has(me.key)) {
+      const mins = Math.min(Math.max(Number(m.minutes) || 0, 0), 525600);
+      (m.t === "mute" ? doMute(m.name, mins) : doUnmute(m.name)).then((r) => send(me, { t: "toast", msg: r.error || (m.t === "mute" ? "🔇 " + r.name + " замучено " + untilText(r.until) : "🔊 Мут знято з " + r.name) }));
     } else if (m.t === "gchat" && typeof m.text === "string" && m.text.trim()) {
+      if (guardMute()) return;
       if (Date.now() - (me.lastG || 0) < 1200) return send(me, { t: "error2", msg: "Не так швидко: зачекай секунду." });
       me.lastG = Date.now();
       const e = { from: me.name, text: m.text.trim().slice(0, 200) };
       gLog.push(e); if (gLog.length > 100) gLog.shift();
+      store.addMsg(e).catch((er) => console.error("addMsg:", er.message));
       allClients.forEach((c) => send(c, { t: "gchat", from: e.from, text: e.text }));
     } else if (m.t === "count") {
       all(room, { t: "count", from: me.name });
@@ -209,6 +391,7 @@ wss.on("connection", (ws, req) => {
     } else if (m.t === "emoji" && typeof m.e === "string" && m.e.length <= 8) {
       all(room, { t: "emoji", e: m.e, from: me.name });
     } else if (m.t === "chat" && typeof m.text === "string" && m.text.trim()) {
+      if (guardMute()) return;
       all(room, { t: "chat", text: m.text.slice(0, 300), from: me.name });
     } else if (m.t === "rtc" && room.clients.get(String(m.to))) {
       send(room.clients.get(String(m.to)), { t: "rtc", from: me.id, data: m.data });
@@ -216,8 +399,11 @@ wss.on("connection", (ws, req) => {
   });
   ws.on("close", () => {
     room.clients.delete(me.id);
+    credit(me);
     allClients.delete(me);
-    allClients.forEach((c) => send(c, { t: "online", n: allClients.size }));
+    allClients.forEach((c) => { if (c.key === me.key) c.mark = Date.now(); });
+    soonFlush();
+    allClients.forEach((c) => send(c, { t: "online", n: onlineN() }));
     others(room, me, { t: "leave", id: me.id, name: me.name });
     if (!room.clients.size) setTimeout(() => { const r = [...rooms].find(([, v]) => v === room); if (r && !room.clients.size) rooms.delete(r[0]); }, 10 * 60e3);
   });

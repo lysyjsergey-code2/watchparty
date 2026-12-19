@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Адмінка · Дивимось разом</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#0e0c13;--card:#16131d;--card2:#1d1927;--line:rgba(255,255,255,.08);--text:#efeaf4;--muted:#9a92a8;--accent:#e6a9b8;--ok:#7dd3a8}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(900px 420px at 50% -8%,rgba(230,169,184,.11),transparent 70%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased}
+main{max-width:980px;margin:0 auto;padding:18px 14px 40px}
+h1{font-family:"Iowan Old Style",Georgia,serif;font-size:24px;margin:6px 0 4px}
+h2{font-size:14px;color:var(--muted);font-weight:600;margin:0 0 10px}
+.sub{color:var(--muted);font-size:13px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.big{font-size:28px;font-weight:700;color:var(--accent);line-height:1.1}
+.lbl{font-size:12.5px;color:var(--muted);margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:720px){.two{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:7px 4px;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;color:var(--muted);white-space:nowrap}
+.bars{display:flex;align-items:flex-end;gap:5px;height:130px;padding-top:8px}
+.bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--muted);min-width:0}
+.bar i{display:block;width:100%;background:linear-gradient(180deg,#f0b8c6,#d98ca1);border-radius:6px 6px 2px 2px;min-height:2px}
+.bar span{margin-bottom:3px;color:var(--text)}
+.msg{padding:30px 16px;text-align:center;color:var(--muted);line-height:1.6}
+a{color:var(--accent)}
+button{border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);border-radius:12px;padding:8px 14px;font-size:14px;cursor:pointer}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.mrow{display:flex;gap:8px;flex-wrap:wrap}
+input,select{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:15px;flex:1 1 140px;min-width:0}
+.mi{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.mi span{color:var(--muted);font-size:13px}
+td.pick{cursor:pointer}td.pick:hover{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+ <div class="top"><div><h1>📊 Адмінка</h1><div class="sub" id="sub">Завантаження…</div></div><button id="rf">Оновити</button></div>
+ <div class="card" style="margin-bottom:12px"><h2>🔇 Мут у чатах (кімната і загальний)</h2>
+  <div class="mrow"><input id="mname" placeholder="Імʼя акаунта" autocomplete="off"><select id="mmin"><option value="10">10 хв</option><option value="60" selected>1 год</option><option value="1440">24 год</option><option value="0">Назавжди</option></select><button id="mgo">Замутити</button></div>
+  <div class="lbl" id="mmsg">Підказка: натисни на імʼя в топі, щоб підставити його сюди.</div><div id="mlist"></div></div>
+ <div id="out"></div>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+function dur(s){if(s<3600)return Math.round(s/60)+" хв";return (s/3600).toFixed(1).replace(".",",")+" год"}
+function up(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+" д ":"")+(h?h+" год ":"")+m+" хв"}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+function card(parent,big,lbl){var c=el("div","card");c.appendChild(el("div","big",big));c.appendChild(el("div","lbl",lbl));parent.appendChild(c)}
+function table(title,rows,pick){var c=el("div","card");c.appendChild(el("h2","",title));if(!rows.length){c.appendChild(el("div","lbl","Поки порожньо"));return c}var t=el("table");rows.forEach(function(r){var tr=el("tr");var t0=el("td",pick?"pick":"",r[0]);if(pick)t0.onclick=function(){$("mname").value=r[2]||r[0];$("mname").focus()};tr.appendChild(t0);tr.appendChild(el("td","",r[1]));t.appendChild(tr)});c.appendChild(t);return c}
+function render(d){
+ var o=$("out");o.innerHTML="";
+ $("sub").textContent="Сьогодні "+d.day+" (за Києвом). Дані оновлюються кожні 30 с. Сервер працює "+up(d.uptime)+".";
+ var g=el("div","grid");
+ card(g,d.today,"заходило сьогодні");card(g,d.online,"зараз онлайн");card(g,d.users,"всього акаунтів");card(g,d.newToday,"нових сьогодні");
+ card(g,d.roomsActive,"активних кімнат");card(g,d.messagesToday+" / "+d.messages,"повідомлень (сьогодні / збережено)");card(g,dur(d.totalSeconds),"разом проведено на сайті");
+ o.appendChild(g);
+ var bc=el("div","card");bc.style.marginBottom="12px";bc.appendChild(el("h2","","Унікальних відвідувачів по днях (14 днів)"));
+ var mx=Math.max.apply(null,d.daily.map(function(x){return x.count}).concat([1])),bars=el("div","bars");
+ d.daily.forEach(function(x){var b=el("div","bar");b.appendChild(el("span","",x.count));var i=el("i");i.style.height=Math.max(2,x.count/mx*100)+"%";b.appendChild(i);b.appendChild(el("div","",x.day.slice(5)));bars.appendChild(b)});
+ if(!d.daily.length)bars.appendChild(el("div","lbl","Даних поки немає"));
+ bc.appendChild(bars);o.appendChild(bc);
+ var two=el("div","two");
+ two.appendChild(table("🏆 Топ за часом на сайті",d.top.map(function(x,i){return [(i+1)+". "+x.name,dur(x.seconds),x.name]}),true));
+ two.appendChild(table("🚪 Кімнати зараз",d.rooms.map(function(r){return [r.code+": "+r.people.join(", "),r.video==="drive"?"Диск":r.video==="yt"?"YouTube":"без відео"]})));
+ o.appendChild(two);
+ var ml=$("mlist");ml.innerHTML="";
+ if(!d.mutes.length){ml.appendChild(el("div","lbl","Зараз нікого не замучено."))}
+ d.mutes.forEach(function(m){var row=el("div","mi");var l=el("div","",m.name);l.appendChild(el("span",""," — "+(m.until?"до "+new Date(m.until).toLocaleString("uk-UA",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"назавжди")));row.appendChild(l);var b=el("button","","Зняти");b.onclick=function(){act("/api/admin/unmute",{name:m.name})};row.appendChild(b);ml.appendChild(row)});
+}
+function tok(){try{return localStorage.getItem("wp_tok")}catch(e){return null}}
+async function act(path,body){
+ var m=$("mmsg");
+ try{var r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tok()},body:JSON.stringify(body)});var j=await r.json();if(!r.ok)throw new Error(j.error||"Помилка "+r.status);m.textContent=path.endsWith("unmute")?"🔊 Мут знято з "+j.name:"🔇 "+j.name+" замучено";load()}
+ catch(e){m.textContent="⚠️ "+e.message}
+}
+$("mgo").onclick=function(){var n=$("mname").value.trim();if(!n){$("mmsg").textContent="⚠️ Впиши імʼя акаунта.";return}act("/api/admin/mute",{name:n,minutes:Number($("mmin").value)})};
+function fail(t){$("sub").textContent="";var o=$("out");o.innerHTML="";var m=el("div","card msg");m.appendChild(document.createTextNode(t+" "));var a=el("a","","На головну");a.href="/";m.appendChild(a);o.appendChild(m)}
+async function load(){
+ var tok=null;try{tok=localStorage.getItem("wp_tok")}catch(e){}
+ if(!tok){fail("Ти не увійшов. Увійди на головній сторінці в акаунт адміна, потім відкрий /admin знову.");return}
+ try{
+  var r=await fetch("/api/admin/stats",{headers:{Authorization:"Bearer "+tok}});
+  var j=await r.json();
+  if(!r.ok){fail(j.error||"Помилка "+r.status);return}
+  render(j);
+ }catch(e){fail("Немає звʼязку із сервером. Якщо сервіс спав, зачекай хвилину й онови.")}
+}
+$("rf").onclick=load;load();setInterval(load,30000);
+})();
+</script>
+</body>
+</html>
