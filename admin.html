@@ -67,7 +67,7 @@ function render(d){
  bc.appendChild(bars);o.appendChild(bc);
  var two=el("div","two");
  two.appendChild(table("🏆 Топ за часом на сайті",d.top.map(function(x,i){return [(i+1)+". "+x.name,dur(x.seconds),x.name]}),true));
- two.appendChild(table("🚪 Кімнати зараз",d.rooms.map(function(r){return [r.code+": "+r.people.join(", "),r.video==="drive"?"Диск":r.video==="yt"?"YouTube":"без відео"]})));
+ two.appendChild(table("🚪 Кімнати зараз",d.rooms.map(function(r){return [r.code+": "+r.people.join(", "),r.video==="yt"?"YouTube":"без відео"]})));
  o.appendChild(two);
  var ml=$("mlist");ml.innerHTML="";
  if(!d.mutes.length){ml.appendChild(el("div","lbl","Зараз нікого не замучено."))}

@@ -339,9 +339,8 @@ wss.on("connection", (ws, req) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const num = (x) => (typeof x === "number" && isFinite(x) ? x : 0);
     const guardMute = () => { const u = muteLeft(me.key); if (!u) return false; send(me, { t: "error2", msg: "Тебе замутили в чатах " + untilText(u) + "." }); return true; };
-    const drive = m.src === "drive";
-    if (m.t === "load" && typeof m.id === "string" && (drive ? /^[\w-]{20,80}$/ : /^[\w-]{11}$/).test(m.id)) {
-      room.video = { id: m.id, src: drive ? "drive" : "yt", playing: false, time: 0, ts: Date.now() };
+    if (m.t === "load" && typeof m.id === "string" && m.src !== "drive" && /^[\w-]{11}$/.test(m.id)) {
+      room.video = { id: m.id, src: "yt", playing: false, time: 0, ts: Date.now() };
       others(room, me, { t: "load", id: m.id, src: room.video.src, from: me.name });
     } else if (m.t === "enqueue" && /^[\w-]{11}$/.test(m.id)) {
       if (room.queue.length >= 15) return send(me, { t: "error2", msg: "Черга повна: максимум 15 відео." });
