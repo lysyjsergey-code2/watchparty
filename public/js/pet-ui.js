@@ -63,7 +63,7 @@
     var pick = $("div", "pc-picker"); pick.hidden = true;
     var tabs = $("div", "pc-tabs"); tabs.setAttribute("role", "tablist");
     [["wardrobe", "👗 Гардероб"], ["home", "🏠 Дім"], ["shop", "🛍️ Магазин"], ["stats", "📊 Стат."]].forEach(function (p) {
-      var b = $("button", "pc-tab", p[1]); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.tab = p[0]; b.onclick = function () { tab = p[0]; if (tab === "wardrobe") { inst && inst.setCamera("face"); } else { inst && inst.setCamera("full"); } renderTab(); renderTabs(); }; tabs.appendChild(b);
+      var b = $("button", "pc-tab", p[1]); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.tab = p[0]; b.onclick = function () { tab = p[0]; renderTab(); renderTabs(); }; tabs.appendChild(b);
     });
     var msg = $("div", "pc-msg"); msg.setAttribute("aria-live", "polite");
     var body = $("div", "pc-body");
@@ -73,6 +73,8 @@
   }
   function btn(text, fn, cls) { var b = $("button", cls || "ghost", text); b.type = "button"; b.onclick = fn; return b; }
 
+  var autoEquip = null;
+  function camMode() { return mode === "expanded" ? "full" : "bust"; }
   // ---------- режими ----------
   function setMode(m) {
     mode = m; lsSet("wp_petmode", m);
@@ -82,7 +84,8 @@
     els.toggle.appendChild(tl); els.toggle.appendChild(ts); els.toggle.setAttribute("aria-label", m === "expanded" ? "Згорнути картку Мурчика" : "Розгорнути картку Мурчика");
     els.more.hidden = m !== "expanded";
     if (m === "expanded") { renderAll(); } else { closePicker(); }
-    if (inst) { inst.setCamera(m === "expanded" && tab === "wardrobe" ? "face" : "full", false); setTimeout(function () { inst && inst.resize(); }, 30); }
+    try { document.documentElement.classList.toggle("pc-lock", m === "expanded" && window.matchMedia("(max-width:560px)").matches); } catch (e) {}
+    if (inst) { inst.setCamera(camMode(), false); setTimeout(function () { inst && inst.resize(); }, 30); }
   }
 
   // ---------- 3D ----------
@@ -91,11 +94,12 @@
     try {
       inst = g.Murchyk3D.create({
         onStatus: function (s, why) { threeStatus = s; fallbackState(s, why); },
-        onTap: function () { act("pet"); }
+        onTap: function () { act("pet"); },
+        onItem: function (id, err) { if (err) { msg("Річ «" + ((it(id) || {}).name || id) + "» не показалась на 3D-Мурчику: " + err); } }
       });
       inst.mount(els.stage);
       if (S) inst.setPet(S);
-      inst.setCamera(mode === "expanded" && tab === "wardrobe" ? "face" : "full", true);
+      inst.setCamera(camMode(), true);
     } catch (e) { console.error("PetUI/3D:", e); inst = null; fallbackState("failed", String(e && e.message || e)); }
   }
   function fallbackState(s, why) {
@@ -182,7 +186,7 @@
       var tiles = list.map(function (i) {
         var locked = i.level > S.level, poor = S.fish < i.price;
         var why = locked ? "Відкриється з рівня " + i.level : poor ? "Бракує " + (i.price - S.fish) + " 🐟" : "";
-        return tile(i, { locked: locked, sub: KIND_LABEL[i.kind] + " · " + (locked ? "рів. " + i.level : i.price + " 🐟"), btn: { text: locked ? "Рів. " + i.level : "Купити за " + i.price + " 🐟", disabled: locked || poor, title: why, cls: locked || poor ? "ghost" : "", fn: function () { send({ t: "shop", id: i.id }); } } });
+        return tile(i, { locked: locked, sub: KIND_LABEL[i.kind] + " · " + (locked ? "рів. " + i.level : i.price + " 🐟"), btn: { text: locked ? "Рів. " + i.level : "Купити за " + i.price + " 🐟", disabled: locked || poor, title: why, cls: locked || poor ? "ghost" : "", fn: function () { if (i.kind === "acc" || i.kind === "outfit") { autoEquip = i.id; setTimeout(function () { autoEquip = null; }, 6000); } send({ t: "shop", id: i.id }); } } });
       });
       var gr = $("div", "grid"); tiles.forEach(function (t) { gr.appendChild(t); }); b.appendChild(gr);
       b.appendChild($("div", "hint", "Рибки нараховуються, коли ви разом дивитесь відео: чим довше без паузи — тим більше. Ліміт — " + S.fishCap + " за добу на кімнату."));
@@ -239,6 +243,7 @@
       if (m.gain && m.gain.levelUp) levelUp(m.gain);
       return;
     }
+    if (a === "buy" && m.item && autoEquip === m.item) { autoEquip = null; var ai = it(m.item); if (ai && connected) host.send({ t: "equip", id: ai.id }); }
     var item = m.item ? it(m.item) : null, who = m.from || "";
     var rx = a === "unequip" ? "equip" : a;
     if (inst) { inst.react(rx, { toy: a === "play" ? m.item : null }); }
@@ -268,7 +273,7 @@
     onServer: onServer,
     onEmoji: function (e) { if (inst && inst.status === "ready") inst.react("emoji", { emoji: e }); },
     setConnected: function (c) { connected = !!c; if (S) renderAll(); },
-    setVisible: function (v) { visible = !!v; if (!root) return; if (v) { ensure3d(); if (inst) inst.setActive(true); } else if (inst) inst.setActive(false); },
+    setVisible: function (v) { visible = !!v; if (!root) return; if (v) { ensure3d(); if (inst) inst.setActive(true); } else { if (inst) inst.setActive(false); try { document.documentElement.classList.remove("pc-lock"); } catch (e) {} } },
     getState: function () { return S; },
     mode: function () { return mode; },
     destroy: function () { if (inst) { inst.destroy(); inst = null; } }

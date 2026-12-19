@@ -222,7 +222,7 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 </style>
-<link rel="stylesheet" href="/css/pet.css?v=4">
+<link rel="stylesheet" href="/css/pet.css?v=5">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
@@ -319,8 +319,8 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 </main>
 
 <script src="/js/murchyk-expressions.js?v=3"></script>
-<script src="/js/murchyk3d.js?v=3"></script>
-<script src="/js/pet-ui.js?v=3"></script>
+<script src="/js/murchyk3d.js?v=5"></script>
+<script src="/js/pet-ui.js?v=5"></script>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
@@ -437,9 +437,9 @@ function onMsg(m){
 // ---------- Улюбленець: картка, магазин і 3D — у /js/pet-ui.js та /js/murchyk3d.js ----------
 function onPet(m){PetUI.onServer(m)}
 function glow(){var g=document.createElement("div");g.className="glow";document.body.appendChild(g);setTimeout(function(){g.remove()},1900)}
-var petHidden=false;try{petHidden=localStorage.getItem("wp_pethide")==="1"}catch(e){}
+var petHidden=true;try{petHidden=localStorage.getItem("wp_pethide2")!=="0"}catch(e){}
 function applyPetVis(){$("petcard").hidden=petHidden;$("tpet").textContent=petHidden?"🐱 Показати":"🐱 Сховати";PetUI.setVisible(!petHidden&&!$("room").hidden)}
-function togglePet(v){petHidden=v;try{localStorage.setItem("wp_pethide",v?"1":"0")}catch(e){}applyPetVis()}
+function togglePet(v){petHidden=v;try{localStorage.setItem("wp_pethide2",v?"1":"0")}catch(e){}applyPetVis()}
 $("tpet").onclick=function(){togglePet(!petHidden)};
 PetUI.init({root:$("petcard"),send:wsend,sys:sys,toast:toast,onHide:function(){togglePet(true)}});
 // сигнал «вкладка активна» — потрібен серверу для нарахування рибок за перегляд

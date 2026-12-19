@@ -65,6 +65,7 @@
     var low = opts.quality ? opts.quality === "low" : detectLow();
     var onStatus = opts.onStatus || function () {};
     var onTap = opts.onTap || function () {};
+    var onItem = opts.onItem || function () {};
     var EXPR = g.MURCHYK_EXPR || { neutral: {} };
 
     var T = null;                 // THREE
@@ -125,15 +126,23 @@
       attached[key] = [];
       acquire(id).then(function (c) {
         if (destroyed || !attached[key]) return;   // уже знято: release зробив detachItem
-        var kids = c.scene.children.slice();
+        var kids = c.scene.children.slice(), n = 0;
         kids.forEach(function (k) {
           var bn = k.userData && k.userData.bone, bi = bn && boneInfo(bn);
-          if (!bi) return;
+          if (!bi) { console.warn("Murchyk3D: у речі", id, "немає кістки", bn); return; }
           var o = k.clone(true);
-          o.matrixAutoUpdate = false; o.matrix.copy(bi.inv); o.matrixWorldNeedsUpdate = true; o.frustumCulled = false;
-          bi.obj.add(o); attached[key].push({ obj: o, bone: bi.obj });
+          o.matrixAutoUpdate = false; o.matrix.copy(bi.inv || new T.Matrix4()); o.matrixWorldNeedsUpdate = true; o.frustumCulled = false;
+          o.traverse(function (m) { m.frustumCulled = false; if (m.material) { (Array.isArray(m.material) ? m.material : [m.material]).forEach(function (mt) { mt.side = T.DoubleSide; }); } });
+          bi.obj.add(o); attached[key].push({ obj: o, bone: bi.obj }); n++;
         });
-      }, function () { delete attached[key]; });
+        if (!n) throw new Error("річ «" + id + "» не прикріпилась (немає відповідних кісток)");
+        onItem(id, null);
+      }).catch(function (e) {
+        console.error("Murchyk3D item:", id, e);
+        var list = attached[key]; delete attached[key];
+        if (list) list.forEach(function (a) { if (a.obj.parent) a.obj.parent.remove(a.obj); });
+        onItem(id, String(e && e.message || e));
+      });
     }
     function detachItem(key) {
       var list = attached[key]; delete attached[key];
@@ -322,9 +331,9 @@
     }
     function camTarget(mode) {
       var w = container ? container.clientWidth : 300, h = container ? container.clientHeight : 300, asp = Math.max(0.3, w / Math.max(1, h));
-      var t = Math.tan(camera.fov * D2R / 2), needH = mode === "face" ? 1.5 : 3.1, needW = mode === "face" ? 1.7 : 3.5;
+      var t = Math.tan(camera.fov * D2R / 2), needH = mode === "face" ? 1.5 : mode === "bust" ? 2.3 : 3.3, needW = mode === "face" ? 1.7 : mode === "bust" ? 2.4 : 3.5;
       var d = Math.max(needH / (2 * t), needW / (2 * t * asp));
-      return mode === "face" ? { az: 14, el: 5, d: d, ty: 1.66, tz: 0.3 } : { az: 18, el: 9, d: d, ty: 1.2, tz: 0 };
+      return mode === "face" ? { az: 14, el: 5, d: d, ty: 1.66, tz: 0.3 } : mode === "bust" ? { az: 14, el: 6, d: d, ty: 1.5, tz: 0.15 } : { az: 18, el: 9, d: d, ty: 1.2, tz: 0 };
     }
     function setCamera(mode, instant) {
       cam.mode = mode; if (!camera) return;
@@ -339,7 +348,7 @@
       // поки сцена не готова/не видна/неактивна — цикл зупиняється (економія батареї), його будять IntersectionObserver, setActive, visibilitychange
       if (status !== "ready" || !active || !visible || document.hidden) { lastFrame = ts; return; }
       schedule();
-      var minDt = low || (container && container.clientHeight < 140) ? 33 : 16;
+      var minDt = low ? (reaction ? 33 : 42) : (container && container.clientHeight < 140 ? 33 : 16);
       if (ts - lastFrame < minDt) return;
       var dt = Math.min(0.1, (ts - lastFrame) / 1000); lastFrame = ts;
       try { animate(dt); renderer.render(scene, camera); } catch (e) { console.error("Murchyk3D:", e); setStatus("failed", String(e && e.message || e)); }
@@ -357,7 +366,7 @@
 
     // ---------- ініціалізація сцени ----------
     function buildScene() {
-      renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, powerPreference: "low-power" });
+      renderer = new T.WebGLRenderer({ canvas: canvas, antialias: !low, alpha: true, powerPreference: "low-power" });
       renderer.outputEncoding = T.sRGBEncoding;
       renderer.setClearColor(0x000000, 0);
       scene = new T.Scene();
@@ -396,6 +405,9 @@
         var sk = null; model.traverse(function (o) { if (o.isSkinnedMesh && !sk) sk = o; });
         if (!sk || !sk.skeleton) throw new Error("у GLB немає скелета");
         sk.skeleton.bones.forEach(function (b, i) { if (bones[b.name]) bones[b.name].inv = sk.skeleton.boneInverses[i].clone(); });
+        // запасний варіант: якщо для кістки немає bind-матриці зі скелета, беремо її поточну світову матрицю (поза спокою)
+        model.updateMatrixWorld(true);
+        Object.keys(bones).forEach(function (n) { if (!bones[n].inv) bones[n].inv = new T.Matrix4().copy(bones[n].obj.matrixWorld).invert(); });
         // які кістки керуються позами
         Object.keys(EXPR).forEach(function (en) { Object.keys(EXPR[en]).forEach(function (key) { var n = key.replace(/_[st]$/, ""); if (bones[n]) driven[n] = 1; }); });
         ["spine1", "spine2", "root", "mouth", "lid_L", "lid_R", "eye_L", "eye_R", "head", "ear1_L", "ear1_R", "tail2", "tail3", "tail4", "tail5", "tail6"].forEach(function (n) { if (bones[n]) driven[n] = 1; });
