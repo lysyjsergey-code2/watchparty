@@ -1,6 +1,7 @@
 // Сервер: реєстрація/вхід, кімнати, синхронізація відео, чат, сигналізація для голосу (WebRTC)
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto");
 const { WebSocketServer } = require("ws");
+const P = require("./pet.js");
 
 const PORT = process.env.PORT || 3000;
 const DATA = process.env.DATA_DIR || path.join(__dirname, "data");
@@ -22,6 +23,7 @@ if (DB_URL) {
     await q("CREATE TABLE IF NOT EXISTS usage (key TEXT PRIMARY KEY, name TEXT NOT NULL, seconds DOUBLE PRECISION NOT NULL DEFAULT 0)");
     await q("CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (day, key))");
     await q("CREATE TABLE IF NOT EXISTS mutes (key TEXT PRIMARY KEY, name TEXT NOT NULL, until_ms BIGINT NOT NULL)");
+    await q("CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, pet JSONB NOT NULL, created_ms BIGINT NOT NULL, last_seen_ms BIGINT NOT NULL)");
     await q("CREATE TABLE IF NOT EXISTS gchat (id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL, ts TIMESTAMPTZ NOT NULL DEFAULT now())");
   })();
   ready.then(() => console.log("База даних підключена, таблиці готові"), (e) => console.error("НЕ ВДАЛОСЯ підключитись до бази:", e.message));
@@ -39,6 +41,9 @@ if (DB_URL) {
     async setMute(k, name, until) { await ready; await q("INSERT INTO mutes(key,name,until_ms) VALUES($1,$2,$3) ON CONFLICT (key) DO UPDATE SET name=EXCLUDED.name, until_ms=EXCLUDED.until_ms", [k, name, Math.round(until)]); },
     async delMute(k) { await ready; await q("DELETE FROM mutes WHERE key=$1", [k]); },
     async allMutes() { await ready; return (await q("SELECT key,name,until_ms FROM mutes")).rows.map((r) => ({ key: r.key, name: r.name, until: Number(r.until_ms) })); },
+    async getRoom(code) { await ready; const r = (await q("SELECT pet,created_ms,last_seen_ms FROM rooms WHERE code=$1", [code])).rows[0]; return r ? { pet: r.pet, created: Number(r.created_ms), last: Number(r.last_seen_ms) } : null; },
+    async saveRoom(code, pet, created) { await ready; await q("INSERT INTO rooms(code,pet,created_ms,last_seen_ms) VALUES($1,$2,$3,$4) ON CONFLICT (code) DO UPDATE SET pet=EXCLUDED.pet, last_seen_ms=EXCLUDED.last_seen_ms", [code, JSON.stringify(pet), created, Date.now()]); },
+    async cleanRooms(olderMs) { await ready; await q("DELETE FROM rooms WHERE last_seen_ms < $1", [Date.now() - olderMs]); },
     async top(n) { await ready; return (await q("SELECT key,name,seconds FROM usage ORDER BY seconds DESC LIMIT $1", [n])).rows; },
     async visitorsOn(d) { await ready; return (await q("SELECT count(*)::int AS c FROM visits WHERE day=$1", [d])).rows[0].c; },
     async daily(n) { await ready; return (await q("SELECT day, count(*)::int AS count FROM visits GROUP BY day ORDER BY day DESC LIMIT $1", [n])).rows; },
@@ -60,6 +65,9 @@ if (DB_URL) {
   const STF = path.join(DATA, "stats.json");
   const st = fs.existsSync(STF) ? JSON.parse(fs.readFileSync(STF, "utf8")) : { usage: {}, visits: {}, msgs: [], mutes: {} };
   const saveSt = () => fs.writeFileSync(STF, JSON.stringify(st));
+  const RF = path.join(DATA, "rooms.json");
+  const rms = fs.existsSync(RF) ? JSON.parse(fs.readFileSync(RF, "utf8")) : {};
+  const saveRms = () => fs.writeFileSync(RF, JSON.stringify(rms));
   const kyiv = (ts) => new Date(ts).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
   store = {
     async get(k) { return users[k] || null; },
@@ -71,6 +79,9 @@ if (DB_URL) {
     async setMute(k, name, until) { (st.mutes = st.mutes || {})[k] = { name, until }; saveSt(); },
     async delMute(k) { if (st.mutes) delete st.mutes[k]; saveSt(); },
     async allMutes() { return Object.entries(st.mutes || {}).map(([key, m]) => ({ key, name: m.name, until: m.until })); },
+    async getRoom(code) { const r = rms[code]; return r ? { pet: r.pet, created: r.created, last: r.last } : null; },
+    async saveRoom(code, pet, created) { rms[code] = { pet, created, last: Date.now() }; saveRms(); },
+    async cleanRooms(olderMs) { const lim = Date.now() - olderMs; Object.keys(rms).forEach((k) => { if (rms[k].last < lim) delete rms[k]; }); saveRms(); },
     async top(n) { return Object.entries(st.usage).map(([key, u]) => ({ key, name: u.name, seconds: u.seconds })).sort((a, b) => b.seconds - a.seconds).slice(0, n); },
     async visitorsOn(d) { return (st.visits[d] || []).length; },
     async daily(n) { return Object.keys(st.visits).sort().reverse().slice(0, n).map((day) => ({ day, count: st.visits[day].length })); },
@@ -210,6 +221,7 @@ async function adminStats() {
 
 // --- HTTP ---
 const fails = new Map(); // простий захист від підбору пароля
+const joinFails = new Map(); // захист від підбору кодів кімнат (за акаунтом)
 function json(res, code, obj) { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); }
 function body(req) {
   return new Promise((ok, no) => {
@@ -221,20 +233,81 @@ const rooms = new Map();
 const gLog = [];            // загальний чат: останні 100 повідомлень (зберігаються в базі на 30 днів)
 store.recentMsgs(100).then((r) => gLog.push(...r), (e) => console.error("recentMsgs:", e.message));
 const allClients = new Set(); // усі, хто зараз на сайті
-// Спільний улюбленець кімнати: ситість і любов повільно зменшуються з часом
-function petState(room) {
-  const p = room.pet, now = Date.now(), dt = (now - p.ts) / 60000;
-  p.food = Math.max(0, p.food - dt * 1);
-  p.love = Math.max(0, p.love - dt * 0.5);
-  p.ts = now;
-  return { name: p.name, love: Math.round(p.love), food: Math.round(p.food) };
+// Спільний Мурчик кімнати: стан живе на сервері (рибки, XP, речі), рахується за серверним часом
+const petPub = (room, extra) => P.publicState(room.pet, Date.now(), extra);
+const ROOM_TTL = 30 * 864e5;           // кімнату (разом із Мурчиком) можна відновити 30 днів після останньої активності
+const dirtyRooms = new Set();
+const markDirty = (code) => dirtyRooms.add(code);
+const roomCode = (room) => { for (const [c, r] of rooms) if (r === room) return c; return null; };
+async function flushRooms() {
+  for (const code of [...dirtyRooms]) {
+    dirtyRooms.delete(code);
+    const r = rooms.get(code); if (!r) continue;
+    P.tick(r.pet, Date.now());
+    try { await store.saveRoom(code, r.pet, r.created); } catch (e) { dirtyRooms.add(code); console.error("saveRoom:", e.message); }
+  }
 }
+setInterval(flushRooms, 20000);
+store.cleanRooms(ROOM_TTL).catch(() => {});
+setInterval(() => store.cleanRooms(ROOM_TTL).catch(() => {}), 24 * 3600e3);
+const restoring = new Map();
+function makeRoom(pet, created) { return { clients: new Map(), video: null, queue: [], pet, created: created || Date.now() }; }
+async function restoreRoom(code) {
+  if (rooms.has(code)) return rooms.get(code);
+  if (restoring.has(code)) return restoring.get(code);
+  const p = (async () => {
+    const rec = await store.getRoom(code);
+    if (!rec || Date.now() - rec.last > ROOM_TTL) return null;
+    if (rooms.has(code)) return rooms.get(code);
+    const room = makeRoom(P.revive(rec.pet, Date.now()), rec.created);
+    rooms.set(code, room);
+    return room;
+  })().finally(() => restoring.delete(code));
+  restoring.set(code, p);
+  return p;
+}
+function broadcastPet(room, me, r) {
+  markDirty(roomCode(room));
+  all(room, { t: "pet", pet: petPub(room), act: r.act, item: r.item || null, from: me ? me.name : "", gain: r.gain || null, spent: r.spent || 0 });
+}
+// Нарахування рибок за перегляд: раз на 15 с, лише поки відео грає й є жива вкладка з сигналом hb
+setInterval(() => {
+  const now = Date.now(), day = dayKey();
+  for (const [code, room] of rooms) {
+    if (!room.clients.size) continue;
+    const active = new Set([...room.clients.values()].filter((c) => now - (c.hb || 0) < 60000).map((c) => c.key)).size; // унікальні акаунти: друга вкладка бонус не дає
+    const r = P.earn(room.pet, { playing: !!(room.video && room.video.playing), active, day }, now);
+    if (r.fish > 0 || r.levelUp) { markDirty(code); all(room, { t: "pet", pet: P.publicState(room.pet, now), act: "earn", from: "", gain: { fish: r.fish, xp: r.xp, levelUp: r.levelUp, unlocked: r.unlocked } }); }
+  }
+}, 15000);
 function newCode() {
   const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c;
   do { c = Array.from({ length: 5 }, () => a[crypto.randomInt(a.length)]).join(""); } while (rooms.has(c));
   return c;
 }
 
+// Статика (js, css, 3D-моделі): лише з public/, без виходу за межі папки, зі стисненням і кешем
+const MIME = { ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".glb": "model/gltf-binary", ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml" };
+const gzCache = new Map();
+function serveStatic(req, res) {
+  const u = decodeURIComponent(req.url.split("?")[0]);
+  const root = path.join(__dirname, "public");
+  const f = path.normalize(path.join(root, u));
+  const ext = path.extname(f).toLowerCase();
+  if (!f.startsWith(root + path.sep) || !MIME[ext] || /[\0]/.test(u)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("Not found"); }
+  fs.stat(f, (er, st) => {
+    if (er || !st.isFile()) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("Not found"); }
+    const h = { "Content-Type": MIME[ext], "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff", "Access-Control-Allow-Origin": "*" };
+    const gz = /\bgzip\b/.test(req.headers["accept-encoding"] || "") && [".js", ".css", ".glb", ".json", ".svg"].includes(ext) && st.size > 1024;
+    fs.readFile(f, (e2, buf) => {
+      if (e2) { res.writeHead(500); return res.end(); }
+      if (!gz) { h["Content-Length"] = buf.length; res.writeHead(200, h); return res.end(buf); }
+      const key = f + ":" + st.mtimeMs; let z = gzCache.get(key);
+      if (!z) { z = require("zlib").gzipSync(buf, { level: 6 }); gzCache.set(key, z); if (gzCache.size > 80) gzCache.delete(gzCache.keys().next().value); }
+      h["Content-Encoding"] = "gzip"; h["Vary"] = "Accept-Encoding"; h["Content-Length"] = z.length; res.writeHead(200, h); res.end(z);
+    });
+  });
+}
 function servePage(res, name) {
   const f = [path.join(__dirname, "public", name), path.join(__dirname, name)].find((p) => fs.existsSync(p));
   if (!f) {
@@ -248,6 +321,7 @@ function servePage(res, name) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    if (req.method === "GET" && /^\/(js|css|assets)\//.test(req.url)) return serveStatic(req, res);
     if (req.method === "GET" && (req.url === "/" || req.url.startsWith("/?") || req.url.startsWith("/#"))) return servePage(res, "index.html");
     if (req.method === "POST" && (req.url === "/api/register" || req.url === "/api/login")) {
       const ip = req.socket.remoteAddress;
@@ -278,7 +352,9 @@ const server = http.createServer(async (req, res) => {
       const who = verify((req.headers.authorization || "").replace("Bearer ", ""));
       if (!who) return json(res, 401, { error: "Сесія закінчилась. Увійди знову." });
       const code = newCode();
-      rooms.set(code, { clients: new Map(), video: null, queue: [], pet: { name: "Мурчик", love: 60, food: 70, ts: Date.now() }, created: Date.now() });
+      const room = makeRoom(P.newPet(Date.now()));
+      rooms.set(code, room);
+      await store.saveRoom(code, room.pet, room.created);
       setTimeout(() => { const r = rooms.get(code); if (r && !r.clients.size) rooms.delete(code); }, 10 * 60e3);
       return json(res, 200, { code });
     }
@@ -312,12 +388,18 @@ const others = (room, me, o) => room.clients.forEach((c) => c !== me && send(c, 
 const all = (room, o) => room.clients.forEach((c) => send(c, o));
 const fail = (ws, code, msg) => { ws.send(JSON.stringify({ t: "error", msg })); ws.close(code, "x"); };
 
-wss.on("connection", (ws, req) => {
+wss.on("connection", async (ws, req) => {
   const q = new URL(req.url, "http://x").searchParams;
   const who = verify(q.get("token"));
   if (!who) return fail(ws, 4401, "Сесія закінчилась. Увійди знову.");
-  const room = rooms.get(String(q.get("room") || "").toUpperCase());
-  if (!room) return fail(ws, 4404, "Кімнату не знайдено. Перевір код або створи нову — кімната зникає, якщо в ній нікого немає 10 хвилин.");
+  const code = String(q.get("room") || "").toUpperCase();
+  if (!/^[A-Z0-9]{5}$/.test(code)) return fail(ws, 4404, "Кімнату не знайдено. Перевір код або створи нову.");
+  const jf = joinFails.get(who.key) || { n: 0, t: 0 };
+  if (jf.n >= 10 && Date.now() - jf.t < 10 * 60e3) return fail(ws, 4429, "Забагато невдалих спроб знайти кімнату. Зачекай 10 хвилин.");
+  let room;
+  try { room = rooms.get(code) || (await restoreRoom(code)); } catch (e) { console.error("restoreRoom:", e.message); return fail(ws, 4500, "Тимчасова помилка. Спробуй ще раз за хвилину."); }
+  if (!room) { joinFails.set(who.key, { n: (Date.now() - jf.t < 10 * 60e3 ? jf.n : 0) + 1, t: Date.now() }); return fail(ws, 4404, "Кімнату не знайдено. Перевір код або створи нову (кімнати зберігаються 30 днів після останнього візиту)."); }
+  if (ws.readyState !== 1) return;
   if (room.clients.size >= 6) return fail(ws, 4403, "У кімнаті вже 6 людей — це максимум.");
 
   const me = { id: String(nextId++), name: who.name, key: who.key, ws, alive: true, mark: Date.now() };
@@ -331,7 +413,7 @@ wss.on("connection", (ws, req) => {
     video = { ...room.video };
     if (video.playing) video.time += (Date.now() - video.ts) / 1000;
   }
-  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petState(room), g: gLog.slice(-50), online: onlineN(), admin: ADMINS.has(me.key) });
+  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petPub(room), cat: P.catalogPublic(), g: gLog.slice(-50), online: onlineN(), admin: ADMINS.has(me.key) });
   others(room, me, { t: "join", id: me.id, name: me.name });
   allClients.forEach((c) => send(c, { t: "online", n: onlineN() }));
 
@@ -367,21 +449,32 @@ wss.on("connection", (ws, req) => {
       allClients.forEach((c) => send(c, { t: "gchat", from: e.from, text: e.text }));
     } else if (m.t === "count") {
       all(room, { t: "count", from: me.name });
-    } else if (m.t === "pet" && ["pet", "feed", "play"].includes(m.act)) {
-      if (Date.now() - (me.lastPet || 0) < 400) return;
+    } else if ((m.t === "petact" || m.t === "pet") && ["pet", "feed", "play", "sleep", "wake"].includes(m.act)) {
+      if (Date.now() - (me.lastPet || 0) < 500) return;
       me.lastPet = Date.now();
-      petState(room);
-      const p = room.pet; let act = m.act;
-      if (act === "pet") p.love = Math.min(100, p.love + 8);
-      else if (act === "play") { p.love = Math.min(100, p.love + 10); p.food = Math.max(0, p.food - 4); }
-      else if (p.food > 95) act = "full";
-      else p.food = Math.min(100, p.food + 25);
-      all(room, { t: "pet", pet: petState(room), act, from: me.name });
+      const item = typeof m.item === "string" ? m.item.slice(0, 24) : undefined;
+      const r = P.act(room.pet, { act: m.act, item }, Date.now(), dayKey());
+      if (!r.ok) return send(me, { t: "error2", msg: r.error });
+      broadcastPet(room, me, r);
+    } else if (m.t === "shop" && typeof m.id === "string") {
+      if (Date.now() - (me.lastPet || 0) < 500) return;
+      me.lastPet = Date.now();
+      const r = P.buy(room.pet, m.id.slice(0, 24), Date.now(), dayKey());
+      if (!r.ok) return send(me, { t: "error2", msg: r.error });
+      broadcastPet(room, me, r);
+    } else if ((m.t === "equip" || m.t === "unequip") && typeof m.id === "string") {
+      if (Date.now() - (me.lastPet || 0) < 300) return;
+      me.lastPet = Date.now();
+      const r = m.t === "equip" ? P.equip(room.pet, m.id.slice(0, 24), Date.now()) : P.unequip(room.pet, m.id.slice(0, 24), Date.now());
+      if (!r.ok) return send(me, { t: "error2", msg: r.error });
+      broadcastPet(room, me, r);
+    } else if (m.t === "hb") {
+      if (m.vis !== false) me.hb = Date.now();
     } else if (m.t === "petname" && typeof m.name === "string") {
       const n = m.name.replace(/[<>]/g, "").trim().slice(0, 16);
-      if (n) { room.pet.name = n; all(room, { t: "pet", pet: petState(room), act: "rename", from: me.name }); }
+      if (n) { room.pet.name = n; broadcastPet(room, me, { act: "rename" }); }
     } else if (m.t === "petget") {
-      send(me, { t: "pet", pet: petState(room), act: "sync", from: "" });
+      send(me, { t: "pet", pet: petPub(room), act: "sync", from: "" });
     } else if (m.t === "hug") {
       others(room, me, { t: "hug", from: me.name });
     } else if (m.t === "state" && room.video) {
@@ -404,11 +497,14 @@ wss.on("connection", (ws, req) => {
     soonFlush();
     allClients.forEach((c) => send(c, { t: "online", n: onlineN() }));
     others(room, me, { t: "leave", id: me.id, name: me.name });
-    if (!room.clients.size) setTimeout(() => { const r = [...rooms].find(([, v]) => v === room); if (r && !room.clients.size) rooms.delete(r[0]); }, 10 * 60e3);
+    if (!room.clients.size) { const c = roomCode(room); if (c) { markDirty(c); flushRooms(); } setTimeout(() => { const r = [...rooms].find(([, v]) => v === room); if (r && !room.clients.size) rooms.delete(r[0]); }, 10 * 60e3); }
   });
 });
 setInterval(() => wss.clients.forEach((w) => { /* пінг, щоб не рвалось через проксі */ w.ping(); }), 30000);
 
+// при перезапуску Render: зберегти всі кімнати
+const bye = () => { [...rooms.keys()].forEach(markDirty); flushRooms().finally(() => process.exit(0)); setTimeout(() => process.exit(0), 4000); };
+process.on("SIGTERM", bye); process.on("SIGINT", bye);
 process.on("unhandledRejection", (e) => console.error("Необроблена помилка:", e));
 process.on("uncaughtException", (e) => console.error("Критична помилка:", e));
 server.listen(PORT, "0.0.0.0", () => console.log("Працює на http://localhost:" + PORT));

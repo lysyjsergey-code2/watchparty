@@ -676,6 +676,7 @@ function flashPet(e){petFlash=e;renderPet();clearTimeout(flashT);flashT=setTimeo
 function onPet(m){
  pet=m.pet;renderPet();
  if(m.act==="sync")return;
+ if(["pet","feed","play","full","rename"].indexOf(m.act)<0)return;
  var say1={pet:"Мурр… 💗",feed:"Ням-ням! 🍖",play:"Ура, граємось! 🧶",full:"Я вже наївся 😸",rename:"Тепер я "+pet.name+" ✨"}[m.act];
  petAnim(m.act==="rename"?"pet":m.act);if(say1)say(say1);
  if(m.act==="pet")burst("💗");
