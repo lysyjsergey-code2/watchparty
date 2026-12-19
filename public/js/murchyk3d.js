@@ -19,7 +19,7 @@
     "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js",
     "https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js"
   ];
-  var ASSET_VER = "3";
+  var ASSET_VER = "4";
   var BED_LIFT = { bed_pillow: 0.10, bed_basket: 0.16, bed_tent: 0.05, bed_castle: 0.06 };
   var TOY_POS = [1.25, 0, 0.95];
   var CACHE_IDLE_MAX = 8;

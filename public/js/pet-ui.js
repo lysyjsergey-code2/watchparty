@@ -33,14 +33,14 @@
     var l1 = $("div", "pc-l1"), nameB = $("button", "pc-name", "Мурчик ✏️"); nameB.type = "button"; nameB.id = "petname"; nameB.title = "Натисни, щоб перейменувати";
     var lv = $("span", "pc-lvl", "Рів. 1");
     l1.appendChild(nameB); l1.appendChild(lv);
-    var l2 = $("div", "pc-l2"), mood = $("span", "pc-mood", "😊 Щасливий"), fish = $("span", "pc-fish", "🐟 0");
+    var l2 = $("div", "pc-l2"), mood = $("span", "pc-mood"), fish = $("span", "pc-fish", "🐟 0");
     fish.title = "Рибки: нараховуються за спільний перегляд"; l2.appendChild(mood); l2.appendChild(fish);
-    var mini = $("div", "pc-mini");
+    var mini = $("div", "pc-mini"); l2.appendChild(mini);
     [["food", "🍖"], ["energy", "⚡"], ["fun", "🧶"]].forEach(function (p) {
       var b = $("div", "mb"); b.appendChild($("span", "", p[1])); var i = $("i"), bb = $("b"); i.appendChild(bb); b.appendChild(i); mini.appendChild(b); els["mini_" + p[0]] = bb;
     });
     var tg = $("button", "pc-toggle"); tg.type = "button"; tg.setAttribute("aria-expanded", "false"); tg.id = "pcToggle";
-    main.appendChild(l1); main.appendChild(l2); main.appendChild(mini);
+    main.appendChild(l1); main.appendChild(l2);
     var tick = $("div", "pc-tick"); tick.setAttribute("aria-live", "polite");
     var more = $("div", "pc-more"); more.id = "pcMore";
     root.appendChild(x); root.appendChild(stage); root.appendChild(main); root.appendChild(tg); root.appendChild(tick); root.appendChild(more);
@@ -117,7 +117,7 @@
   function renderAll() { if (!S) return; renderHead(); if (mode === "expanded") { renderStats(); renderTabs(); renderTab(); renderPicker(); } }
   function renderHead() {
     var mood = S.sleeping ? ["💤", "Спить"] : (MOOD[S.mood] || MOOD.happy);
-    els.name.textContent = S.name + " ✏️"; els.lvl.textContent = "Рів. " + S.level; els.mood.textContent = mood[0] + " " + mood[1];
+    els.name.textContent = S.name + " ✏️"; els.lvl.textContent = "Рів. " + S.level; els.mood.textContent = ""; els.mood.appendChild(document.createTextNode(mood[0])); els.mood.appendChild($("span", "mt", " " + mood[1])); els.mood.title = mood[1];
     els.mood.className = "pc-mood m-" + (S.sleeping ? "sleep" : S.mood);
     els.fish.textContent = "🐟 " + S.fish;
     els.em.textContent = S.sleeping ? "😴" : (EMO_FB[S.mood] || "🐱");
@@ -243,7 +243,7 @@
       if (m.gain && m.gain.levelUp) levelUp(m.gain);
       return;
     }
-    if (a === "buy" && m.item && autoEquip === m.item) { autoEquip = null; var ai = it(m.item); if (ai && connected) host.send({ t: "equip", id: ai.id }); }
+    if (a === "buy" && m.item && autoEquip === m.item) { autoEquip = null; var ai = it(m.item); if (ai) setTimeout(function () { if (connected) host.send({ t: "equip", id: ai.id }); }, 450); }
     var item = m.item ? it(m.item) : null, who = m.from || "";
     var rx = a === "unequip" ? "equip" : a;
     if (inst) { inst.react(rx, { toy: a === "play" ? m.item : null }); }
