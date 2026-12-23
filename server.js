@@ -2,6 +2,7 @@
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto");
 const { WebSocketServer } = require("ws");
 const P = require("./pet.js");
+const T = require("./together.js");
 
 const PORT = process.env.PORT || 3000;
 const DATA = process.env.DATA_DIR || path.join(__dirname, "data");
@@ -270,6 +271,9 @@ function broadcastPet(room, me, r) {
   markDirty(roomCode(room));
   all(room, { t: "pet", pet: petPub(room), act: r.act, item: r.item || null, from: me ? me.name : "", gain: r.gain || null, spent: r.spent || 0 });
 }
+// «Ми разом»: кожному свій вигляд, бо чужу відповідь видно лише після власної
+const sendTg = (room, me) => send(me, { t: "tg", s: T.view(room.pet, room.created, dayKey(), me.key), g: T.gameView(room.game, me.key) });
+function broadcastTg(room, save) { if (save) markDirty(roomCode(room)); room.clients.forEach((c) => sendTg(room, c)); }
 // Нарахування рибок за перегляд: раз на 15 с, лише поки відео грає й є жива вкладка з сигналом hb
 setInterval(() => {
   const now = Date.now(), day = dayKey();
@@ -277,6 +281,13 @@ setInterval(() => {
     if (!room.clients.size) continue;
     const active = new Set([...room.clients.values()].filter((c) => now - (c.hb || 0) < 60000).map((c) => c.key)).size; // унікальні акаунти: друга вкладка бонус не дає
     const r = P.earn(room.pet, { playing: !!(room.video && room.video.playing), active, day }, now);
+    if (active >= 2 && room.video && room.video.playing) {
+      const w = T.watch(room.pet, day, 15000);
+      if (w) {
+        all(room, { t: "tgday", streak: w.streak, fish: w.fish }); broadcastTg(room, true);
+        all(room, { t: "pet", pet: petPub(room), act: "sync", from: "" });
+      }
+    }
     if (r.fish > 0 || r.levelUp) { markDirty(code); all(room, { t: "pet", pet: P.publicState(room.pet, now), act: "earn", from: "", gain: { fish: r.fish, xp: r.xp, levelUp: r.levelUp, unlocked: r.unlocked } }); }
   }
 }, 15000);
@@ -414,6 +425,7 @@ wss.on("connection", async (ws, req) => {
     if (video.playing) video.time += (Date.now() - video.ts) / 1000;
   }
   send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petPub(room), cat: P.catalogPublic(), g: gLog.slice(-50), online: onlineN(), admin: ADMINS.has(me.key) });
+  sendTg(room, me);
   others(room, me, { t: "join", id: me.id, name: me.name });
   allClients.forEach((c) => send(c, { t: "online", n: onlineN() }));
 
@@ -475,6 +487,34 @@ wss.on("connection", async (ws, req) => {
       if (n) { room.pet.name = n; broadcastPet(room, me, { act: "rename" }); }
     } else if (m.t === "petget") {
       send(me, { t: "pet", pet: petPub(room), act: "sync", from: "" });
+    } else if (m.t === "tgget") {
+      if (Date.now() - (me.lastTgGet || 0) < 1000) return;
+      me.lastTgGet = Date.now(); sendTg(room, me);
+    } else if (["tgans", "tgadd", "tgdel", "game"].includes(m.t)) {
+      if (m.t !== "game" && guardMute()) return;
+      if (Date.now() - (me.lastTg || 0) < 250) return;
+      me.lastTg = Date.now();
+      let r, fish = 0;
+      if (m.t === "tgans") { r = T.answer(room.pet, room.created, dayKey(), me.key, me.name, m.text || ""); fish = r.fish || 0; if (r.ok) others(room, me, { t: "tgnote", msg: r.both ? "💬 " + me.name + " теж відповів(-ла)! Дивіться відповіді" : "❓ " + me.name + " відповів(-ла) на питання дня. Твоя черга" }); }
+      else if (m.t === "tgadd") r = T.addEvent(room.pet, m.title || "", m.date);
+      else if (m.t === "tgdel") r = T.delEvent(room.pet, m.id);
+      else if (m.act === "new") {
+        const g = room.game, busy = g && !g.win && g.p.length > 1 && [...room.clients.values()].some((c) => c.key !== me.key && g.p.some((x) => x.key === c.key));
+        if (busy && !g.p.some((x) => x.key === me.key)) r = { ok: false, error: "Зараз грають інші. Дочекайся кінця партії." };
+        else {
+          const prev = g && g.win && g.p.length > 1 ? g.p : null;
+          room.game = T.newGame(me.key, me.name); r = { ok: true };
+          const o = prev && prev.find((x) => x.key !== me.key);
+          if (o && prev.some((x) => x.key === me.key) && [...room.clients.values()].some((c) => c.key === o.key)) T.joinGame(room.game, o.key, o.n);
+          others(room, me, { t: "tgnote", msg: "🎮 " + me.name + " кличе в «4 в ряд»", game: true });
+        }
+      } else if (m.act === "join" && room.game) r = T.joinGame(room.game, me.key, me.name);
+      else if (m.act === "move" && room.game) { r = T.move(room.game, me.key, m.col); if (r.end) fish = T.gameFish(room.pet, dayKey()); }
+      else if (m.act === "quit" && room.game && (room.game.win || room.game.p.some((x) => x.key === me.key))) { room.game = null; r = { ok: true }; }
+      else return;
+      if (!r.ok) return send(me, { t: "error2", msg: r.error });
+      broadcastTg(room, m.t !== "game" || fish > 0);
+      if (fish) { all(room, { t: "pet", pet: petPub(room), act: "sync", from: "" }); all(room, { t: "toast", msg: "+" + fish + " 🐟 для Мурчика" }); }
     } else if (m.t === "hug") {
       others(room, me, { t: "hug", from: me.name });
     } else if (m.t === "state" && room.video) {

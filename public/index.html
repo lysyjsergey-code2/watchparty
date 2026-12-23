@@ -186,9 +186,6 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .petface canvas{display:none;width:150px;height:150px;border-radius:26px;cursor:pointer}
-.petface.has3d{width:150px;height:150px;border-radius:26px;background:radial-gradient(circle at 50% 28%,#2b2842,#14141c)}
-.petface.has3d canvas{display:block}
-.petface.has3d #petem{display:none}
 .bubble{position:absolute;bottom:100%;left:0;margin-bottom:8px;background:var(--text);color:var(--bg);padding:7px 11px;border-radius:12px;font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 8px 22px rgba(0,0,0,.45);z-index:5}
 .petinfo{min-width:0}
 .petname{min-height:32px;padding:0;background:none;border:0;box-shadow:none;color:var(--text);font-size:16px;font-weight:650;letter-spacing:-.01em;cursor:pointer;justify-content:flex-start}
@@ -222,7 +219,11 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 </style>
-<link rel="stylesheet" href="/css/pet.css?v=6">
+<link rel="stylesheet" href="/css/pet.css?v=9">
+<link rel="stylesheet" href="/css/together.css?v=1">
+<link rel="manifest" href="/assets/manifest.json">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="icon" type="image/png" href="/assets/icon-192.png">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
@@ -306,6 +307,7 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
  <div class="player" id="player"><div class="empty">Встав посилання на відео. Для YouTube пауза, старт і перемотка синхронізуються в усіх.</div></div>
  <div class="ptools"><button class="mini ghost" id="ratio">⤢ 16:9</button><button class="mini ghost" id="fs">⛶ На весь екран</button></div>
  <div class="pc compact" id="petcard"></div>
+ <div class="tg" id="tgcard" hidden></div>
  <div class="chat">
   <div class="tabs"><button class="tab on" data-tab="room">💬 Кімната<i class="dot" id="rdot" hidden></i></button><button class="tab" data-tab="global">🌍 Всі <span id="onl"></span><i class="dot" id="gdot" hidden></i></button><button class="tab" data-tab="top">🏆 Топ</button></div>
   <div class="row" id="mrow" style="margin-bottom:8px"><input id="msg" placeholder="Повідомлення в кімнату…" maxlength="300"><button id="send">➤</button></div>
@@ -318,9 +320,9 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 <footer id="foot">Завантаження…</footer>
 </main>
 
-<script src="/js/murchyk-expressions.js?v=3"></script>
-<script src="/js/murchyk3d.js?v=6"></script>
-<script src="/js/pet-ui.js?v=6"></script>
+<script src="/js/murchyk2d.js?v=10"></script>
+<script src="/js/pet-ui.js?v=9"></script>
+<script src="/js/together.js?v=1"></script>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
@@ -328,7 +330,7 @@ var token=localStorage.getItem("wp_tok"),myName=localStorage.getItem("wp_name");
 var ws=null,roomCode=null,leaving=false,tries=0,myId=null,peers={};
 var vsrc="yt",vid=null,ifr=null,playing=false,curT=0,lastT=0,lastWall=0,hearing=false,hs=null,pending=null,pendT=null,jumpIgnore=0;
 var EMO=["❤️","😂","😮","😢","🔥","👏","🥰","🍿"];
-var mode="login";var isAdmin=false;var PET3D=null;var tab="room";
+var mode="login";var isAdmin=false;var tab="room";
 
 function show(s){["auth","lobby","room"].forEach(function(x){$(x).hidden=x!==s});if(window.PetUI&&typeof applyPetVis==="function")applyPetVis();window.scrollTo(0,0);if(s==="lobby"){renderLast();loadStats($("lsbox"),5)}}
 function err(title,msg){var e=$("err");if(!title){e.hidden=true;return}$("errT").textContent=title;$("errM").textContent=msg||"";e.hidden=false;clearTimeout(err.t);err.t=setTimeout(function(){e.hidden=true},15000)}
@@ -394,7 +396,7 @@ $("jn").onclick=function(){var c=normCode($("code").value);if(!/^[A-Z0-9]{5}$/.t
 function renderLast(){var box=$("lastroom");box.innerHTML="";var c=null;try{c=localStorage.getItem("wp_last")}catch(e){}if(!/^[A-Z0-9]{5}$/.test(c||""))return;var btn=document.createElement("button");btn.className="ghost lastbtn";btn.innerHTML='<svg class="ic"><use href="#i-history"/></svg>';btn.appendChild(document.createTextNode("Повернутись до кімнати "+c));btn.onclick=function(){enter(c)};box.appendChild(btn)}
 function enter(code){try{localStorage.setItem("wp_last",code)}catch(e){}roomCode=code;leaving=false;tries=0;history.replaceState(null,"","#"+code);$("rc").textContent=code;$("log").innerHTML="";$("glog").innerHTML="";setTab("room");peers={};show("room");connect()}
 $("leave").onclick=leaveRoom;
-function leaveRoom(){leaving=true;if(ws)ws.close();stopVoice();vid=null;ifr=null;vsrc="yt";$("sync").hidden=false;$("cd").hidden=true;$("player").innerHTML='<div class="empty">Встав посилання на відео. Для YouTube пауза, старт і перемотка синхронізуються в усіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
+function leaveRoom(){leaving=true;TogetherUI.reset();if(ws)ws.close();stopVoice();vid=null;ifr=null;vsrc="yt";$("sync").hidden=false;$("cd").hidden=true;$("player").innerHTML='<div class="empty">Встав посилання на відео. Для YouTube пауза, старт і перемотка синхронізуються в усіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
 $("inv").onclick=function(){var u=location.origin+"/#"+roomCode;if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(function(){toast("✓ Посилання скопійовано")},function(){err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)})}else err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)};
 
 function wsend(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
@@ -422,6 +424,7 @@ function onMsg(m){
  else if(m.t==="load"){loadVideo(m.id,"yt");sys(m.play?"Наступне відео з черги ⏭":m.from+" вибрав(-ла) відео 🎬");if(m.play)setTimeout(function(){applyRemote({playing:true,time:0})},2500)}
  else if(m.t==="queue"){renderQ(m.q);if(m.note)sys(m.note)}
  else if(m.t==="pet"){onPet(m)}
+ else if(m.t==="tg"||m.t==="tgday"||m.t==="tgnote"){TogetherUI.onServer(m)}
  else if(m.t==="hug"){glow();burst("🤗");toast("🤗 "+m.from+" тебе обіймає");sys(m.from+" надіслав(-ла) обійми 🤗")}
  else if(m.t==="gchat"){gline(m.from,m.text);if(m.from!==myName)bump("global")}
  else if(m.t==="online"){setOnline(m.n)}
@@ -434,7 +437,7 @@ function onMsg(m){
  else if(m.t==="rtc"){handleRtc(m.from,m.data)}
 }
 
-// ---------- Улюбленець: картка, магазин і 3D — у /js/pet-ui.js та /js/murchyk3d.js ----------
+// ---------- Улюбленець: картка і магазин — /js/pet-ui.js, малюнок кота — /js/murchyk2d.js ----------
 function onPet(m){PetUI.onServer(m)}
 function glow(){var g=document.createElement("div");g.className="glow";document.body.appendChild(g);setTimeout(function(){g.remove()},1900)}
 var petHidden=true;try{petHidden=localStorage.getItem("wp_pethide2")!=="0"}catch(e){}
@@ -442,11 +445,12 @@ function applyPetVis(){$("petcard").hidden=petHidden;$("tpet").textContent=petHi
 function togglePet(v){petHidden=v;try{localStorage.setItem("wp_pethide2",v?"1":"0")}catch(e){}applyPetVis()}
 $("tpet").onclick=function(){togglePet(!petHidden)};
 PetUI.init({root:$("petcard"),send:wsend,sys:sys,toast:toast,onHide:function(){togglePet(true)}});
+TogetherUI.init({root:$("tgcard"),send:function(o){if(!ws||ws.readyState!==1){err("Немає звʼязку","Зачекай, поки зʼєднання відновиться.");return}wsend(o)},toast:toast});
 // сигнал «вкладка активна» — потрібен серверу для нарахування рибок за перегляд
 function hb(){if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:"hb",vis:!document.hidden}))}
 setInterval(hb,20000);document.addEventListener("visibilitychange",hb);
 $("hug").onclick=function(){if(!ws||ws.readyState!==1){err("Немає звʼязку","Обійми не відправлено, бо немає зʼєднання із сервером.");return}wsend({t:"hug"});glow();burst("🤗");toast("🤗 Обійми відправлено")};
-setInterval(function(){if(ws&&ws.readyState===1&&roomCode)wsend({t:"petget"})},60000);
+setInterval(function(){if(ws&&ws.readyState===1&&roomCode){wsend({t:"petget"});wsend({t:"tgget"})}},60000);
 
 // ---------- Чат і реакції ----------
 EMO.forEach(function(e){var b=document.createElement("button");b.textContent=e;b.onclick=function(){wsend({t:"emoji",e:e})};$("emojis").appendChild(b)});

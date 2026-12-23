@@ -1,16 +1,16 @@
 /* PetUI — картка Мурчика (компактна/розгорнута), гардероб, дім, магазин.
  * Знає лише про стан із сервера (m.pet) і каталог (m.cat); усе, що змінює стан, іде на сервер через host.send().
- * 3D-сцена — окремий модуль Murchyk3D; якщо він не завантажився, показується емодзі-запасний варіант.
+ * Малюнок кота — окремий модуль Murchyk2D (SVG); якщо він не завантажився, показується емодзі-запасний варіант.
  */
 (function (g) {
   "use strict";
   var MOOD = { happy: ["😊", "Щасливий"], hungry: ["😿", "Голодний"], sleepy: ["😴", "Сонний"], playful: ["😸", "Грайливий"], offended: ["😾", "Ображений"] };
   var KIND_LABEL = { outfit: "Костюми", acc: "Аксесуари", bed: "Ліжечка", toy: "Іграшки", fx: "Ефекти", bg: "Фони", food: "Їжа" };
-  var SLOT_LABEL = { head: "Голова", face: "Обличчя", neck: "Шия" };
+  var SLOT_LABEL = { head: "Голова", face: "Обличчя", neck: "Шия", mouth: "Рот", hand: "У лапі" };
   var EMO_FB = { happy: "😺", hungry: "😿", sleepy: "😴", playful: "😸", offended: "😾" };
 
   var host = null, root = null, cat = [], byId = {}, S = null, inst = null, mode = "compact", tab = "wardrobe", shopFilter = "all", picker = null;
-  var els = {}, connected = false, visible = true, tickTimer = null, busyUntil = 0, lastEvent = "", fbTimer = null, threeStatus = "idle";
+  var els = {}, connected = false, visible = true, tickTimer = null, busyUntil = 0, lastEvent = "";
 
   function $(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
@@ -67,9 +67,8 @@
     });
     var msg = $("div", "pc-msg"); msg.setAttribute("aria-live", "polite");
     var body = $("div", "pc-body");
-    var warn = $("div", "pc-warn"); warn.hidden = true;
-    [xp, stats, acts, pick, warn, tabs, body, msg].forEach(function (e) { m.appendChild(e); });
-    els = Object.assign(els, { xpL: xs1, xpR: xs2, xpB: xi, bPet: bPet, bFeed: bFeed, bPlay: bPlay, bSleep: bSleep, picker: pick, tabs: tabs, body: body, msg: msg, warn: warn });
+    [xp, stats, acts, pick, tabs, body, msg].forEach(function (e) { m.appendChild(e); });
+    els = Object.assign(els, { xpL: xs1, xpR: xs2, xpB: xi, bPet: bPet, bFeed: bFeed, bPlay: bPlay, bSleep: bSleep, picker: pick, tabs: tabs, body: body, msg: msg });
   }
   function btn(text, fn, cls) { var b = $("button", cls || "ghost", text); b.type = "button"; b.onclick = fn; return b; }
 
@@ -88,29 +87,17 @@
     if (inst) { inst.setCamera(camMode(), false); setTimeout(function () { inst && inst.resize(); }, 30); }
   }
 
-  // ---------- 3D ----------
+  // ---------- 2D-Мурчик ----------
   function ensure3d() {
-    if (inst || !visible || !g.Murchyk3D) { if (!g.Murchyk3D && !fbTimer) fallbackState("failed"); return; }
+    if (inst || !visible) return;
+    if (!g.Murchyk2D) { root.dataset.art = "failed"; return; }
     try {
-      inst = g.Murchyk3D.create({
-        onStatus: function (s, why) { threeStatus = s; fallbackState(s, why); },
-        onTap: function () { act("pet"); },
-        onItem: function (id, err) { if (err) { msg("Річ «" + ((it(id) || {}).name || id) + "» не показалась на 3D-Мурчику: " + err); } }
-      });
+      inst = g.Murchyk2D.create({ onTap: function () { act("pet"); } });
       inst.mount(els.stage);
+      root.dataset.art = "ready"; els.stage.classList.add("hasart");
       if (S) inst.setPet(S);
       inst.setCamera(camMode(), true);
-    } catch (e) { console.error("PetUI/3D:", e); inst = null; fallbackState("failed", String(e && e.message || e)); }
-  }
-  function fallbackState(s, why) {
-    root.dataset.three = s;
-    els.spin.hidden = s !== "loading";
-    els.stage.classList.toggle("has3d", s === "ready");
-    if (els.warn) {
-      if (s === "failed") { els.warn.hidden = false; els.warn.textContent = ""; els.warn.appendChild(document.createTextNode("3D-Мурчик не завантажився (інтернет або браузер) — показую спрощений вигляд. Усе інше працює. "));
-        var r = btn("↻ Спробувати ще", function () { if (inst) { inst.retry(); } else { ensure3d(); } }, "mini ghost"); els.warn.appendChild(r); }
-      else els.warn.hidden = true;
-    }
+    } catch (e) { console.error("PetUI/Murchyk2D:", e); inst = null; root.dataset.art = "failed"; els.stage.classList.remove("hasart"); }
   }
 
   // ---------- відображення ----------
@@ -124,7 +111,7 @@
     els.mini_food.style.width = S.food + "%"; els.mini_energy.style.width = S.energy + "%"; els.mini_fun.style.width = S.fun + "%";
     els.mini_food.parentNode.parentNode.title = "Ситість " + S.food + "%"; els.mini_energy.parentNode.parentNode.title = "Енергія " + S.energy + "%"; els.mini_fun.parentNode.parentNode.title = "Веселість " + S.fun + "%";
     root.className = "pc " + mode + (S.sleeping ? " sleeping" : "");
-    var bg = (S.equipped && S.equipped.bg) || "bg_cozy"; els.stage.className = "pc-stage " + bg + (root.dataset.three === "ready" ? " has3d" : "");
+    var bg = (S.equipped && S.equipped.bg) || "bg_cozy"; els.stage.className = "pc-stage " + String(bg).replace("_", "-") + (root.dataset.art === "ready" ? " hasart" : "");
     els.tick.textContent = lastEvent;
     els.tick.hidden = !lastEvent;
   }
@@ -159,7 +146,7 @@
       var ot = outs.map(function (i) { var on = cur === i.id; return tile(i, { on: on, sub: on ? "надіто" : "костюм", btn: { text: on ? "Зняти" : "Одягнути", fn: function () { send(on ? { t: "unequip", id: "outfit" } : { t: "equip", id: i.id }); } } }); });
       b.appendChild(section("Костюми", ot.length ? ot : [emptyNote("Костюмів ще немає — загляни в магазин 🛍️")], cur ? "Костюм ховає аксесуари на своїх місцях. Після зняття вони повернуться." : ""));
       var covers = cur && it(cur) ? it(cur).covers : [];
-      ["head", "face", "neck"].forEach(function (slot) {
+      ["head", "face", "neck", "mouth", "hand"].forEach(function (slot) {
         var list = cat.filter(function (i) { return i.kind === "acc" && i.slot === slot && owns(i.id); });
         var eq = S.equipped[slot], hidden = covers.indexOf(slot) >= 0;
         var tiles = list.map(function (i) { var on = eq === i.id; return tile(i, { on: on, sub: on ? (hidden ? "під костюмом" : "надіто") : "", btn: { text: on ? "Зняти" : "Одягнути", fn: function () { send(on ? { t: "unequip", id: slot } : { t: "equip", id: i.id }); } } }); });

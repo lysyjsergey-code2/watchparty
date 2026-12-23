@@ -4,7 +4,7 @@
 const MAX_LEVEL = 20;
 const DAY_FISH_CAP = 300;        // ліміт рибок за добу на кімнату
 const DAY_XP_CAP = 600;          // ліміт XP за дії за добу
-const SLOTS = ["head", "face", "neck"];
+const SLOTS = ["head", "face", "neck", "mouth", "hand"];
 
 // ---------- Каталог (дані; щоб додати річ — додай рядок) ----------
 // kind: acc (аксесуар, slot), outfit (covers = які слоти закриває), bed, toy, food, fx, bg
@@ -13,6 +13,8 @@ const ITEMS = [
   { id: "kibble", kind: "food", name: "Корм", emoji: "🥣", price: 0, level: 1, food: 25, love: 0, energy: 0, xp: 3 },
   { id: "milk", kind: "food", name: "Молочко", emoji: "🥛", price: 3, level: 1, food: 20, love: 4, energy: 6, xp: 4 },
   { id: "tuna", kind: "food", name: "Тунець", emoji: "🐟", price: 8, level: 2, food: 35, love: 8, energy: 0, xp: 6 },
+  { id: "tangerine", kind: "food", name: "Мандаринка", emoji: "🍊", price: 4, level: 1, food: 14, love: 3, energy: 4, xp: 3 },
+  { id: "olivie", kind: "food", name: "Олів'є", emoji: "🥗", price: 14, level: 2, food: 32, love: 10, energy: 6, xp: 8 },
   { id: "cake", kind: "food", name: "Тортик", emoji: "🍰", price: 20, level: 5, food: 30, love: 20, energy: 10, xp: 12 },
   // іграшки
   { id: "ball", kind: "toy", name: "М'ячик", emoji: "⚽", price: 0, level: 1, fun: 18, energy: -8, xp: 5 },
@@ -35,6 +37,14 @@ const ITEMS = [
   { id: "glasses_sun", kind: "acc", slot: "face", name: "Сонцезахисні окуляри", emoji: "🕶️", price: 60, level: 3 },
   { id: "scarf", kind: "acc", slot: "neck", name: "Шарфик", emoji: "🧣", price: 50, level: 4 },
   { id: "headphones", kind: "acc", slot: "head", name: "Навушники", emoji: "🎧", price: 90, level: 5 },
+  { id: "glasses_deal", kind: "acc", slot: "face", name: "Мем-окуляри «Deal with it»", emoji: "😎", price: 140, level: 4 },
+  { id: "gold_chain", kind: "acc", slot: "neck", name: "Золотий ланцюг", emoji: "⛓️", price: 260, level: 8 },
+  { id: "garland", kind: "acc", slot: "neck", name: "Гірлянда", emoji: "💡", price: 45, level: 2 },
+  { id: "hat_santa", kind: "acc", slot: "head", name: "Шапка Діда Мороза", emoji: "🎅", price: 70, level: 2 },
+  { id: "hat_deer", kind: "acc", slot: "head", name: "Рогі оленя", emoji: "🦌", price: 90, level: 3 },
+  { id: "beer_lviv", kind: "acc", slot: "hand", name: "Львівське різдвяне", emoji: "🍺", price: 120, level: 3 },
+  { id: "champagne", kind: "acc", slot: "hand", name: "Шампанське", emoji: "🍾", price: 160, level: 5 },
+  { id: "cigar", kind: "acc", slot: "mouth", name: "Сигара", emoji: "🚬", price: 600, level: 12 },
   { id: "crown", kind: "acc", slot: "head", name: "Корона", emoji: "👑", price: 200, level: 7 },
   // костюми (закривають слоти; аксесуари в цих слотах зберігаються й повертаються після зняття)
   { id: "out_pirate", kind: "outfit", name: "Пірат", emoji: "🏴‍☠️", price: 150, level: 4, covers: ["head", "face", "neck"] },
@@ -42,13 +52,18 @@ const ITEMS = [
   { id: "out_ninja", kind: "outfit", name: "Ніндзя", emoji: "🥷", price: 220, level: 6, covers: ["head", "face"] },
   { id: "out_astro", kind: "outfit", name: "Космонавт", emoji: "🧑‍🚀", price: 300, level: 8, covers: ["head", "face", "neck"] },
   { id: "out_hero", kind: "outfit", name: "Супергерой", emoji: "🦸", price: 350, level: 9, covers: ["neck", "face"] },
+  { id: "out_santa", kind: "outfit", name: "Дід Мороз", emoji: "🎅", price: 260, level: 6, covers: ["head", "neck"] },
+  { id: "out_sweater", kind: "outfit", name: "Новорічний светр", emoji: "🧶", price: 140, level: 2, covers: ["neck"] },
   { id: "out_king", kind: "outfit", name: "Король", emoji: "🤴", price: 450, level: 10, covers: ["head", "neck"] },
   // ефекти та фони
   { id: "fx_hearts", kind: "fx", name: "Сердечка", emoji: "💖", price: 60, level: 3 },
   { id: "fx_stars", kind: "fx", name: "Зірки", emoji: "✨", price: 100, level: 5 },
   { id: "fx_confetti", kind: "fx", name: "Конфеті", emoji: "🎊", price: 120, level: 6 },
+  { id: "fx_snow", kind: "fx", name: "Сніг", emoji: "❄️", price: 90, level: 2 },
+  { id: "fx_fireworks", kind: "fx", name: "Салют", emoji: "🎆", price: 180, level: 6 },
   { id: "fx_aura", kind: "fx", name: "Сяйво", emoji: "🌟", price: 300, level: 9 },
   { id: "bg_cozy", kind: "bg", name: "Затишна вітальня", emoji: "🛋️", price: 0, level: 1 },
+  { id: "bg_newyear", kind: "bg", name: "Новорічна ніч", emoji: "🎄", price: 110, level: 2 },
   { id: "bg_space", kind: "bg", name: "Космос", emoji: "🌌", price: 150, level: 5 },
   { id: "bg_beach", kind: "bg", name: "Пляж", emoji: "🏖️", price: 200, level: 8 },
 ];
@@ -66,7 +81,7 @@ function newPet(now, old) {
     food: (old && old.food != null) ? old.food : 70, love: (old && old.love != null) ? old.love : 60, energy: 80, fun: 60,
     ts: now, sleep: null,
     owned: [...FREE_START],
-    acc: { head: null, face: null, neck: null },
+    acc: { head: null, face: null, neck: null, mouth: null, hand: null },
     outfit: null, bed: "bed_pillow", fx: null, bg: "bg_cozy",
     earn: { streakMs: 0, lastTick: now, pausedMs: 0, frac: 0, day: "", dayFish: 0, dayXp: 0, xpFrac: 0 },
     stat: { fed: 0, petted: 0, played: 0, slept: 0, watchSec: 0, bought: 0 },
@@ -75,7 +90,7 @@ function newPet(now, old) {
 }
 function revive(data, now) {
   if (!data || typeof data !== "object") return newPet(now);
-  if (data.v === 2) { const p = Object.assign(newPet(now), data); p.earn = Object.assign(newPet(now).earn, data.earn); p.acc = Object.assign({ head: null, face: null, neck: null }, data.acc); p.stat = Object.assign(newPet(now).stat, data.stat); return p; }
+  if (data.v === 2) { const p = Object.assign(newPet(now), data); p.earn = Object.assign(newPet(now).earn, data.earn); p.acc = Object.assign({ head: null, face: null, neck: null, mouth: null, hand: null }, data.acc); p.stat = Object.assign(newPet(now).stat, data.stat); return p; }
   return newPet(now, data);
 }
 
@@ -136,7 +151,7 @@ function publicState(p, now, extra) {
     name: p.name, mood: moodOf(p), sleeping: !!p.sleep,
     love: Math.round(p.love), food: Math.round(p.food), energy: Math.round(p.energy), fun: Math.round(p.fun),
     xp: Math.floor(p.xp), level: L.level, xpInto: Math.floor(L.into), xpNeed: L.need,
-    fish: Math.floor(p.fish), owned: p.owned.slice(), equipped: { head: p.acc.head, face: p.acc.face, neck: p.acc.neck, outfit: p.outfit, bed: p.bed, fx: p.fx, bg: p.bg },
+    fish: Math.floor(p.fish), owned: p.owned.slice(), equipped: { head: p.acc.head, face: p.acc.face, neck: p.acc.neck, mouth: p.acc.mouth, hand: p.acc.hand, outfit: p.outfit, bed: p.bed, fx: p.fx, bg: p.bg },
     display: effective(p),
     streakMin: Math.floor(p.earn.streakMs / 60000), fishToday: p.earn.dayFish, fishCap: DAY_FISH_CAP,
     stat: p.stat, ts: now, ...(extra || {}),
