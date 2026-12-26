@@ -9,8 +9,8 @@
   var NS = "http://www.w3.org/2000/svg";
 
   // ---------- фото-кіт: координати у системі ФОТО (736×718), світ = фото + зсув (0,80) ----------
-  var IMG = "/assets/murchyk.webp?v=2";
-  var BODYP = "M573 101L539 101L528 105L489 144L489 198L480 198L469 187L446 174L423 167L399 164L354 167L330 174L304 190L291 190L251 137L228 115L219 110L209 110L201 116L198 123L199 166L205 189L205 205L211 217L211 229L207 234L206 252L201 257L201 269L196 275L196 300L175 319L171 329L168 356L169 393L164 397L160 488L160 537L167 621L188 694L570 692L591 620L597 461L592 293L576 263L570 196L574 189L581 142L579 109Z";
+  var IMG = "/assets/murchyk.webp?v=3";
+  var BODYP = "M573 101L557 98L532 107L454 187L420 194L398 192L383 187L370 187L359 193L289 191L250 141L228 119L215 113L204 118L199 129L205 175L203 197L212 212L213 225L207 245L189 282L184 305L163 341L168 367L166 411L156 422L155 443L146 478L147 536L145 582L150 673L155 695L589 693L604 603L600 463L593 442L590 416L574 398L577 379L583 367L586 340L575 327L577 297L563 272L557 238L557 224L565 215L575 189L583 142L581 114Z";
   function mir(s) { return '<g transform="translate(400 0) scale(-1 1)">' + s + "</g>"; }
   var INK = "#2c2a2c", MOUTH = "#5a3b3a", FURC = "#b7b2a6";
   var EL = { x: 270, y: 266 }, ER = { x: 482, y: 269 };
@@ -175,8 +175,32 @@
       torso: '<g><rect x="80" y="262" width="240" height="140" fill="#b3222c"/><rect x="80" y="296" width="240" height="14" fill="#f4f1e6"/><rect x="80" y="352" width="240" height="14" fill="#f4f1e6"/><g stroke="#2f7a4a" stroke-width="3" fill="none"><path d="M80 303H320M80 359H320" stroke-dasharray="5 5"/></g>' + [[120, 328], [160, 330], [200, 328], [240, 330], [280, 328]].map(function (p) { return SNOWFL(p[0], p[1], "#fff"); }).join("") + [[120, 384], [160, 386], [200, 384], [240, 386], [280, 384]].map(function (p) { return SNOWFL(p[0], p[1], "#f4f1e6"); }).join("") + '<rect x="80" y="394" width="240" height="8" fill="#8e1a22"/></g>'
     }
   };
+  // за мотивами мемів: метелик, вінок, зимовий шарф
+  NEW.butterfly = { face: '<g transform="translate(202 196) rotate(-14) scale(.62)" stroke="#b5651d" stroke-width="1.6" stroke-linejoin="round"><path d="M0 0C-8 -34 -44 -40 -46 -20C-47 -4 -22 2 0 0Z" fill="#ffc06a"/><path d="M0 0C8 -34 44 -40 46 -20C47 -4 22 2 0 0Z" fill="#ffc06a"/><path d="M0 0C-20 2 -34 12 -28 22C-20 32 -4 16 0 0Z" fill="#ffe0ad"/><path d="M0 0C20 2 34 12 28 22C20 32 4 16 0 0Z" fill="#ffe0ad"/><g fill="#fff" stroke="none"><circle cx="-34" cy="-19" r="4"/><circle cx="34" cy="-19" r="4"/><circle cx="-20" cy="14" r="2.6"/><circle cx="20" cy="14" r="2.6"/></g><path d="M0 -10V14" stroke="#4a2a10" stroke-width="5" stroke-linecap="round"/><path d="M-1 -10Q-6 -20 -12 -22M1 -10Q6 -20 12 -22" stroke="#4a2a10" fill="none" stroke-linecap="round"/></g>' };
+  NEW.wreath = { head: (function () {
+    var o = '<path d="M122 96Q200 52 284 94" fill="none" stroke="#3f8f46" stroke-width="11" stroke-linecap="round"/>', c = ["#fff", "#c77dff", "#ffd23a", "#fff", "#6a8bff", "#fff", "#ff8fb8", "#ffd23a", "#fff"];
+    for (var i = 0; i < 9; i++) { var t = i / 8, x = (1 - t) * (1 - t) * 122 + 2 * t * (1 - t) * 200 + t * t * 284, y = (1 - t) * (1 - t) * 96 + 2 * t * (1 - t) * 52 + t * t * 94, r = i % 3 ? 7 : 8.6; o += '<path d="M' + (x - 14) + " " + (y + 5) + "Q" + (x - 8) + " " + (y - 18) + " " + (x + 2) + " " + (y - 16) + "Q" + x + " " + y + " " + (x - 14) + " " + (y + 5) + 'Z" fill="#58b35c"/>'; for (var a = 0; a < 6; a++) o += '<circle cx="' + (x + r * Math.cos(a * 1.047)).toFixed(1) + '" cy="' + (y + r * Math.sin(a * 1.047)).toFixed(1) + '" r="' + (r * .62).toFixed(1) + '" fill="' + c[i] + '" stroke="rgba(0,0,0,.18)" stroke-width=".8"/>'; o += '<circle cx="' + x + '" cy="' + y + '" r="' + r * .55 + '" fill="' + (c[i] === "#ffd23a" ? "#b8690f" : "#ffc02e") + '"/>'; }
+    return o; })() };
+  NEW.scarf_snow = { neck: '<path d="M122 250Q200 300 278 250" fill="none" stroke="#a3142a" stroke-width="34" stroke-linecap="round"/><path d="M122 250Q200 300 278 250" fill="none" stroke="#d3263d" stroke-width="29" stroke-linecap="round"/><path d="M226 272L264 278L272 346L230 342Z" fill="#d3263d" stroke="#a3142a" stroke-width="2.5" stroke-linejoin="round"/><path d="M233 343V354M243 344V356M253 345V356M263 346V357" stroke="#d3263d" stroke-width="5" stroke-linecap="round"/>' + SNOWFL(152, 263, "#fff") + SNOWFL(200, 275, "#fff") + SNOWFL(248, 263, "#fff") + SNOWFL(249, 316, "#fff") };
+  // речі, вирізані з мемів: координати фото (736×718), сидять на тій самій морді
+  function pic(slot, name, x, y, w, h) { return '<g transform="translate(16.99 ' + (slot === "head" ? -21.11 : 36.89) + ') scale(.48544)"><image href="/assets/meme/' + name + '.webp?v=1" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" preserveAspectRatio="none"/></g>'; }
+  function inPhoto(slot, s) { return '<g transform="translate(16.99 ' + (slot === "head" ? -21.11 : 36.89) + ') scale(.48544)">' + s + "</g>"; }
+  SANTA_HAT = pic("head", "hat_santa", 276, 58.7, 394, 277.3);
+  NEW.wreath = { head: pic("head", "wreath", 160, 101.3, 460, 194.7) };
+  NEW.hat_party = { head: pic("head", "hat_party", 256.7, -30.7, 286, 266.7) };
+  NEW.scarf_snow = { neck: inPhoto("neck", '<path d="M' + [0, 1, 2, 3, 4, 5, 6].map(function (i) { return (232 + i * 19) + " 648v" + (30 + i % 2 * 6); }).join("M") + '" stroke="#a80f1c" stroke-width="13" stroke-linecap="round"/>') + pic("neck", "scarf_snow", 153.3, 440, 448.7, 216) };
+  NEW.out_soldier = (function () {
+    var c = ["#6f7a4e", "#8d8a5c", "#4c5a3a", "#a39a70", "#39442d"], px = "", seed = 7, R = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (var y = 455; y < 740; y += 13) for (var x = 130; x < 625; x += 13) if (R() < .62) px += '<rect x="' + x + '" y="' + y + '" width="' + (R() < .4 ? 26 : 13) + '" height="13" fill="' + c[Math.floor(R() * 5)] + '"/>';
+    var net = ""; for (var i = 0; i < 17; i++) net += "M" + (170 + i * 26) + " 80l-110 170M" + (170 + i * 26) + " 80l110 170";
+    return {
+      torso: '<g transform="translate(16.99 36.89) scale(.48544)"><rect x="120" y="455" width="520" height="290" fill="#7c8258"/>' + px + '<path d="M376 470V745" stroke="#333c27" stroke-width="7"/><path d="M196 590h96v66h-96zM462 590h96v66h-96z" fill="#69734a" stroke="#333c27" stroke-width="5"/><path d="M196 610h96M462 610h96" stroke="#333c27" stroke-width="4"/><g transform="translate(476 545)"><rect width="66" height="18" fill="#2f7de1"/><rect y="18" width="66" height="18" fill="#ffd400"/><rect width="66" height="36" fill="none" stroke="#333c27" stroke-width="4"/></g></g>',
+      neck: inPhoto("neck", '<path d="M170 452Q280 520 372 548L340 590Q230 560 158 490ZM582 452Q474 520 380 548L412 590Q524 560 594 490Z" fill="#68734a" stroke="#333c27" stroke-width="6" stroke-linejoin="round"/>'),
+      head: inPhoto("head", '<defs><radialGradient id="m2helm" cx="38%" cy="18%" r="95%"><stop offset="0" stop-color="#a5a673"/><stop offset=".45" stop-color="#757a4d"/><stop offset="1" stop-color="#363c25"/></radialGradient><clipPath id="m2helmc"><path d="M186 236C176 60 572 52 570 236Q378 184 186 236Z"/></clipPath></defs><path d="M200 232Q176 330 210 402M556 232Q584 330 548 402" fill="none" stroke="#3b3324" stroke-width="13" stroke-linecap="round"/><path d="M186 236C176 60 572 52 570 236Q378 184 186 236Z" fill="url(#m2helm)" stroke="#2c311e" stroke-width="5" stroke-linejoin="round"/><g clip-path="url(#m2helmc)"><path d="' + net + '" stroke="#2c311e" stroke-width="2.6" opacity=".45" fill="none"/></g><path d="M184 240Q378 186 572 240" fill="none" stroke="#2c311e" stroke-width="13" stroke-linecap="round"/><path d="M186 235Q378 181 570 235" fill="none" stroke="#8f9160" stroke-width="4" stroke-linecap="round" opacity=".8"/>')
+    };
+  })();
   for (var nk in NEW) ITEM[nk] = NEW[nk];
-  ITEM.hat_santa.head = '<g transform="translate(0 -26)">' + SANTA_HAT + '</g>'; ITEM.out_santa.head = ITEM.hat_santa.head; ITEM.out_chef.head = '<g transform="translate(0 -14)">' + ITEM.out_chef.head + '</g>';
+  ITEM.hat_santa.head = SANTA_HAT; ITEM.out_santa.head = ITEM.hat_santa.head; ITEM.out_chef.head = '<g transform="translate(0 -14)">' + ITEM.out_chef.head + '</g>';
   // рукави костюмів (малюються на передніх лапах)
   function SL(x, c, cuff, extra) {
     return '<rect x="' + (x - 24) + '" y="318" width="48" height="56" rx="15" fill="' + c + '" stroke="rgba(0,0,0,.25)" stroke-width="1.5"/>' + (extra ? extra(x) : "") + (cuff ? '<rect x="' + (x - 24) + '" y="364" width="48" height="11" rx="5" fill="' + cuff + '"/>' : "");

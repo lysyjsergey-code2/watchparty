@@ -67,7 +67,8 @@
     });
     var msg = $("div", "pc-msg"); msg.setAttribute("aria-live", "polite");
     var body = $("div", "pc-body");
-    [xp, stats, acts, pick, tabs, body, msg].forEach(function (e) { m.appendChild(e); });
+    var ph = btn("📸 Фото Мурчика для друзів", function () { if (S && g.MurchykShare && g.Murchyk2D) g.MurchykShare.open({ pet: S, streak: g.TogetherUI ? g.TogetherUI.streak() : 0 }); }, "ghost pc-photo");
+    [xp, stats, acts, ph, pick, tabs, body, msg].forEach(function (e) { m.appendChild(e); });
     els = Object.assign(els, { xpL: xs1, xpR: xs2, xpB: xi, bPet: bPet, bFeed: bFeed, bPlay: bPlay, bSleep: bSleep, picker: pick, tabs: tabs, body: body, msg: msg });
   }
   function btn(text, fn, cls) { var b = $("button", cls || "ghost", text); b.type = "button"; b.onclick = fn; return b; }
@@ -112,6 +113,7 @@
     els.mini_food.parentNode.parentNode.title = "Ситість " + S.food + "%"; els.mini_energy.parentNode.parentNode.title = "Енергія " + S.energy + "%"; els.mini_fun.parentNode.parentNode.title = "Веселість " + S.fun + "%";
     root.className = "pc " + mode + (S.sleeping ? " sleeping" : "");
     var bg = (S.equipped && S.equipped.bg) || "bg_cozy"; els.stage.className = "pc-stage " + String(bg).replace("_", "-") + (root.dataset.art === "ready" ? " hasart" : "");
+    var sc = g.MurchykShare ? g.MurchykShare.scene(bg) : ""; if (els.stage.dataset.bg !== bg) { els.stage.dataset.bg = bg; els.stage.style.background = sc ? 'center/cover url("' + sc + '")' : ""; }
     els.tick.textContent = lastEvent;
     els.tick.hidden = !lastEvent;
   }

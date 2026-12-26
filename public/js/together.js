@@ -102,5 +102,5 @@
     if (G.win) E.g.append(btn("wide", "Ще раз", start)); else if (G.me >= 0) E.g.append(btn("ghost tg-ny", "Здатися й закрити", function () { if (confirm("Закрити гру для обох?")) send({ t: "game", act: "quit" }); }));
   }
   function reset() { S = G = null; open = false; prevGame = ""; tab = "q"; if (root) draw(); }
-  g.TogetherUI = { init: init, onServer: onServer, reset: reset };
+  g.TogetherUI = { init: init, onServer: onServer, streak: function () { return S ? S.streak : 0; }, reset: reset };
 })(window);

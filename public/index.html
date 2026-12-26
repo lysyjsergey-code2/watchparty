@@ -219,7 +219,7 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 </style>
-<link rel="stylesheet" href="/css/pet.css?v=9">
+<link rel="stylesheet" href="/css/pet.css?v=11">
 <link rel="stylesheet" href="/css/together.css?v=1">
 <link rel="manifest" href="/assets/manifest.json">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
@@ -320,9 +320,10 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 <footer id="foot">Завантаження…</footer>
 </main>
 
-<script src="/js/murchyk2d.js?v=10"></script>
-<script src="/js/pet-ui.js?v=9"></script>
-<script src="/js/together.js?v=1"></script>
+<script src="/js/murchyk2d.js?v=12"></script>
+<script src="/js/share.js?v=2"></script>
+<script src="/js/pet-ui.js?v=10"></script>
+<script src="/js/together.js?v=2"></script>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
@@ -575,7 +576,11 @@ function mkpc(id){
  pc.onicecandidate=function(e){if(e.candidate)wsend({t:"rtc",to:id,data:{c:e.candidate}})};
  pc.ontrack=function(e){var a=$("a"+id);if(!a){a=document.createElement("audio");a.id="a"+id;a.autoplay=true;document.body.appendChild(a)}
   a.srcObject=(e.streams&&e.streams[0])||new MediaStream([e.track]);
-  a.play().catch(function(){err("Браузер заблокував звук","Торкнись будь-де на екрані, щоб почути співрозмовника.")})};
+  a.play().catch(function(){
+   // просимо торкнутись лише тоді, коли співрозмовник справді ввімкнув мікрофон
+   var warn=function(){if(a.paused)err("Браузер заблокував звук","Торкнись будь-де на екрані, щоб почути співрозмовника.")};
+   document.addEventListener("click",function(){a.play().then(function(){err()},function(){})},{once:true});
+   if(e.track.muted)e.track.addEventListener("unmute",warn,{once:true});else warn()})};
  pc.onconnectionstatechange=function(){if(pc.connectionState==="failed")err("Голосовий звʼязок не вдався","Не вдалося зʼєднатись із "+(peers[id]||"учасником")+" напряму. Мережа (корпоративний Wi-Fi, деякі мобільні оператори) може блокувати голос — тоді потрібен TURN-сервер.")};
  return pc;
 }
