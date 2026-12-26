@@ -37,7 +37,7 @@
 
   // cb: state(1 грає | 2 пауза | 0 кінець), time(сек), blocked(), error(текст), info(текст)
   function mount(host, id, cb) {
-    var k = kind(id), dead = false, pl = null, ready = false, timer = null, want = null, queued = null, remoteAt = 0, mute = 0, started = false;
+    var k = kind(id), dead = false, pl = null, ready = false, slow = null, timer = null, want = null, queued = null, remoteAt = 0, mute = 0, started = false;
     var box = document.createElement("div"); box.className = "twbox"; box.id = "tw" + Math.random().toString(36).slice(2); host.appendChild(box);
     function fit() {
       var w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
@@ -50,7 +50,7 @@
       play: function () { if (!ready) { queued = true; return; } remoteAt = Date.now(); pl.play(); },
       pause: function () { if (!ready) { queued = false; return; } remoteAt = 0; pl.pause(); },
       seek: function (t) { if (k.t !== "v") return; want = { t: t, at: Date.now() }; if (ready) pl.seek(t); },
-      destroy: function () { dead = true; clearInterval(timer); if (ro) ro.disconnect(); else window.removeEventListener("resize", fit); box.remove(); }
+      destroy: function () { dead = true; clearInterval(timer); clearTimeout(slow); if (ro) ro.disconnect(); else window.removeEventListener("resize", fit); box.remove(); }
     };
     if (ctl.clip) {
       var f = document.createElement("iframe"); f.allow = "autoplay; fullscreen; encrypted-media"; f.allowFullscreen = true;
@@ -68,8 +68,9 @@
       var P = window.Twitch.Player, o = { width: "100%", height: "100%", parent: [location.hostname], autoplay: false };
       if (ctl.live) o.channel = k.v; else o.video = k.v;
       pl = new P(box.id, o);
+      slow = setTimeout(function () { if (!dead && !ready) cb.info("Twitch вантажиться довше, ніж зазвичай. Зачекай ще трохи"); }, 8000);
       pl.addEventListener(P.READY, function () {
-        if (dead || ready) return; ready = true;
+        if (dead || ready) return; ready = true; clearTimeout(slow);
         if (want) pl.seek(want.t);
         if (queued) ctl.play();
         if (!ctl.live) timer = setInterval(function () { if (!dead) cb.time(now()); }, 500);
@@ -86,7 +87,7 @@
       function block() { if (Date.now() < mute) return; mute = Date.now() + 1500; remoteAt = 0; cb.blocked(); }
       if (P.PLAYBACK_BLOCKED) pl.addEventListener(P.PLAYBACK_BLOCKED, function () { if (!dead) block(); });
       pl.addEventListener(P.ENDED, function () { if (!dead) cb.state(0); });
-      if (P.OFFLINE) pl.addEventListener(P.OFFLINE, function () { if (!dead && ctl.live) cb.info("Канал " + k.v + " зараз не в ефірі"); });
+      if (P.OFFLINE) pl.addEventListener(P.OFFLINE, function () { clearTimeout(slow); if (!dead && ctl.live) cb.info("Канал " + k.v + " зараз не в ефірі"); });
     }).catch(function () { if (!dead) cb.error("Плеєр Twitch не завантажився. Перевір інтернет або вимкни блокувальник реклами."); });
     return ctl;
   }

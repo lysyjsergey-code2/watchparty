@@ -145,7 +145,7 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 
 /* ---------- кімната (розкладка зміниться на етапі 3) ---------- */
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
-.top .row button{min-height:40px;padding:0 14px;font-size:14px}
+.top .row{flex:none}.top .row button{min-height:40px;padding:0 14px;font-size:14px;white-space:nowrap}
 .who{font-size:13px;color:var(--muted);margin-top:2px}
 .player{position:relative;margin:12px auto;aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.5)}
 .player iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
@@ -327,8 +327,6 @@ html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html
  <div class="player" id="player"><div class="empty">Встав посилання з YouTube або Twitch. Пауза, старт і перемотка спільні для всіх.</div></div>
  <button type="button" id="fsx" hidden aria-label="Вийти з повного екрана">×</button>
  <div class="ptools"><button class="mini ghost" id="ratio">⤢ 16:9</button><button class="mini ghost" id="fs">⛶ На весь екран</button></div>
- <div class="pc compact" id="petcard"></div>
- <div class="tg" id="tgcard" hidden></div>
  <div class="chat">
   <div class="tabs"><button class="tab on" data-tab="room">💬 Кімната<i class="dot" id="rdot" hidden></i></button><button class="tab" data-tab="global">🌍 Всі <span id="onl"></span><i class="dot" id="gdot" hidden></i></button><button class="tab" data-tab="top">🏆 Топ</button></div>
   <div class="row" id="mrow" style="margin-bottom:8px"><input id="msg" placeholder="Повідомлення в кімнату…" maxlength="300"><button id="send">➤</button></div>
@@ -338,6 +336,8 @@ html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html
  <div class="emojis" id="emojis"></div>
  <div class="tools"><button class="ghost" id="sync">🔄 Синхронізувати</button><button class="ghost" id="cd" hidden>⏱ 3-2-1</button><button class="ghost" id="hug">🤗 Обійми</button><button class="ghost" id="mic">🎤 Мікрофон вимкнено</button><button class="ghost" id="tpet">🐱 Сховати</button></div>
  <div id="qbox" hidden><div class="who" style="margin-bottom:6px">Черга <button class="ghost" id="skip" style="padding:4px 10px;font-size:13px;margin-left:8px">⏭ Далі</button></div><div id="qlist"></div></div>
+ <div class="pc compact" id="petcard"></div>
+ <div class="tg" id="tgcard" hidden></div>
 </section>
 <footer id="foot">Завантаження…</footer>
 </main>
@@ -346,7 +346,7 @@ html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html
 <script src="/js/share.js?v=2"></script>
 <script src="/js/pet-ui.js?v=10"></script>
 <script src="/js/together.js?v=2"></script>
-<script src="/js/twitch.js?v=1"></script>
+<script src="/js/twitch.js?v=2"></script>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
@@ -444,7 +444,7 @@ function connect(){
  };
 }
 
-function who(){var n=Object.keys(peers).map(function(k){return peers[k]});$("who").textContent="Тут: ти"+(n.length?", "+n.join(", "):" (поки сам/сама — надішли запрошення)")}
+function who(){var n=Object.keys(peers).map(function(k){return peers[k]});$("who").textContent="Тут: ти"+(n.length?", "+n.join(", "):" (поки без компанії)")}
 
 function onMsg(m){
  if(m.t==="welcome"){myId=m.you;isAdmin=!!m.admin;$("glog").innerHTML="";line("sys","","Тут пишуть усі, хто зараз на сайті. Не діліться особистим 🙂 Мурчик, Толік і Віка з позначкою 🤖 це боти. Клич на імʼя, відповідять. Обережно, вони лаються (18+).",$("glog"));(m.g||[]).forEach(function(x){gline(x.from,x.text,x.bot)});setOnline(m.online||0);peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();if(!tabTouched)setTab(m.peers.length?"room":"global");sys("Ти в кімнаті 🎉");if(m.video&&!m.video.playing&&m.video.time>20)sys("▶ Можна продовжити з "+Math.floor(m.video.time/60)+":"+String(Math.floor(m.video.time%60)).padStart(2,"0"));renderQ(m.queue||[]);if(m.cat)PetUI.setCatalog(m.cat);if(m.pet)PetUI.onServer({pet:m.pet,act:"sync"});if(m.video){loadVideo(m.video.id);setTimeout(function(){applyRemote(m.video)},2500)}}
