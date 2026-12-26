@@ -1,11 +1,11 @@
 // Персонажі загального чату. Це боти, і сайт це чесно показує: поруч з іменем завжди 🤖, в онлайн вони не рахуються.
 // Працюють без зовнішніх сервісів: готові діалоги + відповіді людям за темою повідомлення.
-const LIVE = require("./bots_live.js"), TR = require("./bots_trash.js"), GEN = require("./bots_gen.js"), { NEVER } = require("./bots_ai.js");
+const LIVE = require("./bots_live.js"), TR = require("./bots_trash.js"), GEN = require("./bots_gen.js"), RL = require("./bots_real.js"), { NEVER } = require("./bots_ai.js");
 // Грубі репліки звучать моментами: решту часу боти просто веселі
-const RUDE = /(^|[^а-яіїєґʼ])(бля|бл\*|сук[аи]|сцук|на?хуй|нахуя|хуй|хуя|хує|хуйн|похуй|дохуя|ніхуя|ахує|пізд|пизд|спизд|заїб|наїб|розʼїб|підйоб|заєб|йоб|хуяк|срак|сраку|обісра|насра|насця|гнид|сволот|падлюк|лох([^а-яіїєґʼ]|$)|дупу)/i;
+const RUDE = /(^|[^а-яіїєґʼ])(бля|бл\*|сук[аи]|сцук|єба|довбо|прид[уо]р|піздє|бляд|на?хуй|нахуя|хуї|хуй|хуя|хує|хуйн|похуй|дохуя|ніхуя|ахує|пізд|пизд|спизд|заїб|наїб|розʼїб|підйоб|заєб|йоб|хуяк|срак|сраку|обісра|насра|насця|гнид|сволот|падлюк|лох([^а-яіїєґʼ]|$)|дупу)/i;
 const isRude = (t) => [].concat(t).some((x) => RUDE.test(x));
 const SOFT = LIVE.TALKS.filter((t) => !isRude(t)), HARD = LIVE.TALKS.filter(isRude);
-const MOOD = { gen: 0.4, duel: 0.07, hard: 0.1, black: 0.18, arc: 0.07, ghost: 0.03, reply: 0.25 }; // gen — вигадане на льоту; далі частка прожарок, лайки, чорного гумору, серій серіалу, голосу з шафи; reply — лайливі відповіді людям. Решта розмов теплі
+const MOOD = { real: 0.72, gen: 0, duel: 0.06, hard: 0.13, black: 0.05, arc: 0.02, ghost: 0.01, reply: 0.6 }; // real — звичайна переписка друзів (основа), gen — складене з шаблонів, лише зрідка; далі частка прожарок, лайки, чорного гумору, серій серіалу, голосу з шафи; reply — лайливі відповіді людям. Решта розмов теплі
 const BOTS = { m: "Мурчик", t: "Толік", v: "Віка", s: "Голос із шафи" };
 
 // ---------- розмови між собою ----------
@@ -170,6 +170,7 @@ function create(o) {
   // перші 10 розмов ідуть майже підряд, далі рідше
   const plan = () => { nextIdle = now() + (idleTalks < 10 ? 25000 + rnd() * 35000 : 120000 + rnd() * 120000); };
   const poolOf = (id, base, hot) => { // звичайні репліки + лайливі, якщо режим увімкнено
+    const z = sweary && RL.REPLY[id]; if (z && rnd() < 0.8) return Object.fromEntries(Object.entries(z).map(([k, l]) => [k, l.filter((q) => hot || !isRude(q))]).filter((e) => e[1].length)); // живий тон
     const x = sweary && LIVE.REPLIES[id]; if (!x) return base;
     const o = {}; for (const k of new Set([...Object.keys(base), ...Object.keys(x)])) o[k] = [...(base[k] || []), ...(x[k] || []).filter((l) => hot || !isRude(l))];
     return o;
@@ -181,7 +182,22 @@ function create(o) {
     if (!b || !b.length || Math.max(...b) >= arr.length) { b = arr.map((_, i) => i); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } bags.set(key, b); }
     return arr[b.pop()];
   }
-  const delay = (t) => 900 + Math.min(5200, t.length * 65) + rnd() * 1600;
+  // темп як у людей: коротке летить одразу, інколи хтось зависає
+  const delay = (t) => 650 + Math.min(4200, t.length * 52) + rnd() * 1300 + (rnd() < 0.07 ? 3000 + rnd() * 5000 : 0);
+  // інколи думка розбивається на два повідомлення або вилазить одрук із виправленням
+  function alive(talk) {
+    if (o.plain) return talk; const out = []; let typo = 0;
+    for (const l of talk) {
+      const w = l[0], t = l.slice(2), cut = /^(.{9,}?) (бо|але|і|а|шо|коли|потім) (.{5,})$/.exec(t), z = rnd();
+      if (w === "?" || /[«»"]/.test(t)) { out.push(l); continue; }
+      if (cut && z < 0.16) { out.push(w + ":" + cut[1], w + ":" + cut[2] + " " + cut[3]); continue; }
+      const ws = t.split(" "), k = ws.findIndex((x) => /^[а-яіїє]{6,}$/.test(x));
+      if (k >= 0 && !typo && z > 0.98) { typo = 1; const x = ws[k], i = 2 + Math.floor(rnd() * (x.length - 4)); if (x[i] !== x[i + 1]) { const bad = ws.slice(); bad[k] = x.slice(0, i) + x[i + 1] + x[i] + x.slice(i + 2); out.push(w + ":" + bad.join(" "), w + ":*" + x); continue; } }
+      if (sweary && w !== "m" && ws.length > 2 && ws.length < 9 && /[а-яіїє]$/.test(t) && !isRude(t) && z > 0.16 && z < 0.27) { out.push(l + " бля"); continue; }
+      out.push(/^а?(ха){2,}х?$/i.test(t) ? w + ":" + (t === t.toUpperCase() ? "АХ" : "ах").repeat(2 + Math.floor(rnd() * 4)) + (rnd() < 0.4 ? (t === t.toUpperCase() ? "А" : "а") : "") : l);
+    }
+    return out;
+  }
   function say(ch, who, text, at, to, g, done) { // показати «друкує», потім репліку
     const ep = epoch, live = () => on && ep === epoch && (g === undefined || g === gen);
     const type = Math.min(at - 200, 600 + text.length * 55);
@@ -199,7 +215,7 @@ function create(o) {
   }
   function answer(ch, name, text, force) {
     const w = wordsOf(text), who = Object.keys(NAMES).find((k) => w.some((x) => NAMES[k].includes(x)));
-    const n = norm(name.replace(/ \(гість\)$/, "")), key = name;
+    const n = name.replace(/ \(гість\)$/, ""), key = name;
     if (CRISIS.some((x) => norm(text).includes(x))) {
       gen++; epoch++; cur = null; open = null; quietUntil = now() + 15 * 60000; waits.clear();
       say(ch, "v", fill(CRISIS_MSG, name.replace(/ \(гість\)$/, "")), 1500, name); return "crisis";
@@ -216,15 +232,15 @@ function create(o) {
     else { pool = ANY; id = "any"; }
     if (!(topic && topic.serious && id === topic.id)) pool = poolOf(id, pool, hot);
     for (const k of Object.keys(pool)) if (!pool[k].length) delete pool[k];
-    const can = Object.keys(pool), bag = id + (hot ? "!" : "");
+    const can = Object.keys(pool), bag = id + (hot ? "!" : "") + Object.values(pool).map((x) => x.length).join();
     if (!first || !pool[first]) first = can[Math.floor(rnd() * can.length)];
     const line = fill(pick(bag + first, pool[first]), n), at = 700 + delay(line);
     say(ch, first, line, at, name);
     if (ask && /\?|а ти|який|шо дивишся|як ти|в тебе як|зізнавайся|кажи/.test(line)) waits.set(key, { t: now(), ask, who: first });
     // інколи встрягає ще один
-    if (!force && !(topic && topic.serious) && can.length > 1 && rnd() < (sweary ? 0.5 : 0.3)) {
+    if (!force && !(topic && topic.serious) && can.length > 1 && rnd() < 0.35) {
       const two = can.filter((x) => x !== first)[Math.floor(rnd() * (can.length - 1))];
-      const jab = sweary && rnd() < 0.45 ? pick("jab" + (hot ? "!" : "") + first + two, LIVE.BANTER[two].filter((x) => (hot || !isRude(x))).filter((x) => first === "v" ? !/мурчик/.test(x) : first === "m" ? !/^віка/.test(x) : !/^(віка|мурчик)/.test(x))) : null;
+      const jab = sweary && rnd() < 0.1 ? pick("jab" + (hot ? "!" : "") + first + two, LIVE.BANTER[two].filter((x) => (hot || !isRude(x))).filter((x) => first === "v" ? !/мурчик/.test(x) : first === "m" ? !/^віка/.test(x) : !/^(віка|мурчик)/.test(x))) : null;
       const l2 = jab || fill(pick(bag + two, pool[two]), n).replace(/\?$/, "");
       say(ch, two, l2, at + delay(l2) + 600, name);
     }
@@ -344,20 +360,20 @@ function create(o) {
       if (t < nextIdle || (!hello && t - lastAny < calm) || idleTalks >= 40) return false;
       idleTalks++; hello = false;
       sinceRiddle++;
-      if (sinceRiddle >= 9) { play(ch, askRiddle()); return true; }
+      if (sinceRiddle >= 18) { play(ch, askRiddle()); return true; }
       let z = rnd(), tone = "soft";
-      if (!sweary) { if (rnd() < MOOD.gen) tone = "gen"; } else for (const k of ["gen", "duel", "hard", "black", "arc", "ghost"]) { if (z < MOOD[k]) { tone = k; break; } z -= MOOD[k]; }
+      if (!sweary) { if (rnd() < MOOD.gen) tone = "gen"; } else for (const k of ["real", "gen", "duel", "hard", "black", "arc", "ghost"]) { if (z < MOOD[k]) { tone = k; break; } z -= MOOD[k]; }
       if (sweary && hour() < 5 && rnd() < 0.2) tone = "night";
       if (tone === "gen" && !(ai && ai.ready(true))) { play(ch, gen2.make(null, recall())); return true; }
-      if (tone === "gen") tone = rnd() < 0.5 ? "black" : "gen";
+      if (tone === "gen") tone = "real";
       if (tone === "arc") { play(ch, episode()); return true; }
       if (tone === "ghost" || tone === "night") { play(ch, tone === "ghost" ? pick("ghost", TR.GHOST) : pick("night", TR.NIGHT)); return true; }
-      const cat = (L) => (sweary && L[L.length - 1][0] !== "?" && rnd() < 0.05 ? L.concat(["m:" + pick("keys", TR.KEYS), "v:мурчик зійди з клавіатури", "m:я писав заповіт"]) : L); // кіт на клавіатурі
-      const old = () => play(ch, cat(!sweary ? pick("talk", TALKS) : tone === "duel" ? duel() : tone === "hard" ? pick("hard", HARD) : tone === "black" ? pick("black", TR.BLACK) : tone === "gen" ? gen2.make() : pick("soft", TALKS.concat(SOFT))));
+      const cat = (L) => (sweary && L[L.length - 1][0] !== "?" && rnd() < 0.02 ? L.concat(["m:" + pick("keys", TR.KEYS), "v:мурчик зійди з клавіатури", "m:я писав заповіт"]) : L); // кіт на клавіатурі
+      const old = () => play(ch, alive(cat(!sweary ? pick("talk", TALKS) : tone === "duel" ? duel() : tone === "hard" ? pick("hard", HARD) : tone === "black" ? pick("black", TR.BLACK) : tone === "real" ? pick("real", RL.REAL) : pick("soft", TALKS.concat(SOFT)))));
       if (!(ai && ai.ready(true))) old();
       else {
         const g = gen; thinking = t + 40000;
-        ai.talk(log.slice(), tone).catch(() => null).then((L) => { thinking = 0; if (!on || g !== gen || now() < quietUntil) return; if (L && L.length > 3 && (sweary || !L.some((l) => isRude(l.slice(2))))) play(ch, L); else old(); });
+        ai.talk(log.slice(), tone).catch(() => null).then((L) => { thinking = 0; if (!on || g !== gen || now() < quietUntil) return; if (L && L.length > 3 && (sweary || !L.some((l) => isRude(l.slice(2))))) play(ch, alive(L)); else old(); });
       }
       return true;
     },
