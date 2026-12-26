@@ -428,12 +428,12 @@ const server = http.createServer(async (req, res) => {
 });
 
 // --- Персонажі чату (боти): завжди з позначкою bot, у базу й статистику не потрапляють ---
-const bots = B.create({});
+const bots = B.create({ ai: require("./bots_ai.js").create({ key: process.env.GROQ_API_KEY, models: process.env.GROQ_MODELS, url: process.env.GROQ_URL, perDay: process.env.GROQ_PER_DAY }) });
 const botGlobal = {
   typing: (who) => allClients.forEach((c) => send(c, { t: "gtype", who })),
   say: (who, text, to) => { gLog.push({ from: who, text, bot: 1 }); if (gLog.filter((x) => x.bot).length > 30) gLog.splice(gLog.findIndex((x) => x.bot), 1); if (gLog.length > 100) gLog.shift(); allClients.forEach((c) => send(c, { t: "gchat", from: who, text, bot: 1, to: to || "" })); },
 };
-const botRoom = (room) => ({ typing: () => {}, say: (who, text) => all(room, { t: "chat", from: who, text, bot: 1 }) });
+const botRoom = (room) => ({ priv: 1, typing: () => {}, say: (who, text) => all(room, { t: "chat", from: who, text, bot: 1 }) });
 setInterval(() => { const n = Date.now(); bots.tick(botGlobal, [...allClients].filter((c) => n - (c.hb || 0) < 60000).length); }, 3000);
 
 // --- WebSocket ---
@@ -474,7 +474,7 @@ wss.on("connection", async (ws, req) => {
     video = { ...room.video };
     if (video.playing) video.time += (Date.now() - video.ts) / 1000;
   }
-  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petPub(room), cat: P.catalogPublic(), g: gLog.slice(-50), online: onlineN(), admin: ADMINS.has(me.key), guest: isGuest(me.key) });
+  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petPub(room), cat: P.catalogPublic(), g: gLog.slice(-50), online: onlineN(), ai: !!bots.ai, admin: ADMINS.has(me.key), guest: isGuest(me.key) });
   bots.arrive(me.key);
   sendTg(room, me);
   others(room, me, { t: "join", id: me.id, name: me.name });
@@ -509,6 +509,7 @@ wss.on("connection", async (ws, req) => {
       me.lastG = Date.now();
       const cmdB = /^\/боти\s+(стоп|старт)$/i.exec(m.text.trim());
       if (cmdB && ADMINS.has(me.key)) { bots.set(cmdB[1].toLowerCase() === "старт"); return send(me, { t: "toast", msg: bots.on ? "🤖 Боти знову в чаті" : "🤖 Боти замовкли" }); }
+      if (/^\/боти$/i.test(m.text.trim()) && ADMINS.has(me.key)) { const a = bots.ai; return send(me, { t: "toast", msg: !a ? "🤖 ШІ вимкнено: немає GROQ_API_KEY" : "🤖 ШІ: " + a.spent + " з " + a.perDay + " запитів за добу, моделі " + a.models + (a.err ? ", остання помилка: " + a.err : "") }); }
       const cmdS = /^\/боти\s+(чемно|мат)$/i.exec(m.text.trim());
       if (cmdS && ADMINS.has(me.key)) { const v = bots.swear(cmdS[1].toLowerCase() === "мат"); return send(me, { t: "toast", msg: v ? "🤖 Боти знову без цензури" : "🤖 Боти більше не лаються" }); }
       const e = { from: me.name, text: m.text.trim().slice(0, 200) };
