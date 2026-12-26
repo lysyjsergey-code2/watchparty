@@ -326,7 +326,7 @@ html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html
  <div class="row"><input id="url" placeholder="YouTube або Twitch" inputmode="url"><button id="go">▶</button><button class="ghost" id="addq" title="Додати в чергу">➕</button></div>
  <div class="player" id="player"><div class="empty">Встав посилання з YouTube або Twitch. Пауза, старт і перемотка спільні для всіх.</div></div>
  <button type="button" id="fsx" hidden aria-label="Вийти з повного екрана">×</button>
- <div class="ptools"><button class="mini ghost" id="ratio">⤢ 16:9</button><button class="mini ghost" id="fs">⛶ На весь екран</button></div>
+ <div class="ptools"><button class="mini" id="snd" hidden>🔊 Увімкнути звук</button><button class="mini ghost" id="ratio">⤢ 16:9</button><button class="mini ghost" id="fs">⛶ На весь екран</button></div>
  <div class="chat">
   <div class="tabs"><button class="tab on" data-tab="room">💬 Кімната<i class="dot" id="rdot" hidden></i></button><button class="tab" data-tab="global">🌍 Всі <span id="onl"></span><i class="dot" id="gdot" hidden></i></button><button class="tab" data-tab="top">🏆 Топ</button></div>
   <div class="row" id="mrow" style="margin-bottom:8px"><input id="msg" placeholder="Повідомлення в кімнату…" maxlength="300"><button id="send">➤</button></div>
@@ -346,7 +346,7 @@ html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html
 <script src="/js/share.js?v=2"></script>
 <script src="/js/pet-ui.js?v=10"></script>
 <script src="/js/together.js?v=2"></script>
-<script src="/js/twitch.js?v=3"></script>
+<script src="/js/twitch.js?v=4"></script>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
@@ -425,7 +425,7 @@ $("jn").onclick=function(){var c=normCode($("code").value);if(!/^[A-Z0-9]{5}$/.t
 function renderLast(){var box=$("lastroom");box.innerHTML="";var c=null;try{c=localStorage.getItem("wp_last")}catch(e){}if(!/^[A-Z0-9]{5}$/.test(c||""))return;var btn=document.createElement("button");btn.className="ghost lastbtn";btn.innerHTML='<svg class="ic"><use href="#i-history"/></svg>';btn.appendChild(document.createTextNode("Повернутись до кімнати "+c));btn.onclick=function(){enter(c)};box.appendChild(btn)}
 function enter(code){try{localStorage.setItem("wp_last",code)}catch(e){}roomCode=code;leaving=false;tries=0;history.replaceState(null,"","#"+code);$("rc").textContent=code;$("log").innerHTML="";$("glog").innerHTML="";setTab("room");peers={};tabTouched=false;show("room");connect()}
 $("leave").onclick=leaveRoom;
-function leaveRoom(){leaving=true;fullTop(false);TogetherUI.reset();if(ws)ws.close();stopVoice();clearInterval(hs);vid=null;ifr=null;if(tw){tw.destroy();tw=null}vsrc="yt";$("sync").hidden=false;$("cd").hidden=true;$("player").innerHTML='<div class="empty">Встав посилання з YouTube або Twitch. Пауза, старт і перемотка спільні для всіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
+function leaveRoom(){leaving=true;fullTop(false);TogetherUI.reset();if(ws)ws.close();stopVoice();clearInterval(hs);vid=null;ifr=null;if(tw){tw.destroy();tw=null}vsrc="yt";$("snd").hidden=true;$("sync").hidden=false;$("cd").hidden=true;$("player").innerHTML='<div class="empty">Встав посилання з YouTube або Twitch. Пауза, старт і перемотка спільні для всіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
 $("inv").onclick=function(){var u=location.origin+"/#"+roomCode;if(navigator.share&&/iPhone|iPad|Android/i.test(navigator.userAgent)){navigator.share({title:"WatchParty",text:"Дивимось разом? Заходь до мене в кімнату 🍿",url:u}).catch(function(){});return}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(function(){toast("✓ Посилання скопійовано")},function(){err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)})}else err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)};
 
 function wsend(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
@@ -528,14 +528,14 @@ function loadVideo(id,src){
  if(tw){tw.destroy();tw=null}clearInterval(hs);clearTimeout(pendT);pending=null;lastWall=0;
  vsrc=src;if(!ratTouched){ratI=0;applyRatio()}$("sync").hidden=false;$("cd").hidden=false;
  vid=id;playing=false;curT=0;lastT=0;hearing=false;
- var p=$("player");p.innerHTML="";
+ var p=$("player");p.innerHTML="";$("snd").hidden=!(K&&K.t==="c");
  if(K){
   ifr=null;if(!ratTouched&&p.clientWidth<480){ratI=1;applyRatio()}
   $("sync").hidden=K.t!=="v";
   tw=TwitchBox.mount(p,id,{state:handleState,time:onTime,
    blocked:function(){pending=null;playing=false;toast("Браузер не дав запустити відео автоматично. Натисни ▶ на відео.")},
    error:function(t){err("Twitch не відкрився",t)},info:toast});
-  if(K.t==="c")sys("🟣 Прямий ефір Twitch: пауза і старт спільні, але ефір у вас може відрізнятись на кілька секунд");
+  if(K.t==="c")sys("🟣 Прямий ефір Twitch стартує без звуку, натисни «🔊 Увімкнути звук». Спершу може бути реклама. Пауза і старт спільні, ефір може відрізнятись на кілька секунд");
   if(K.t==="k")sys("🟣 Кліпи Twitch не дають керувати паузою з сайту. Тисніть «3-2-1» і запускайте разом");
   return;
  }
@@ -605,6 +605,7 @@ $("fs").onclick=function(){var p=$("player"),f=p.requestFullscreen||p.webkitRequ
 // iPhone не дає справжній повний екран для сторінки, тому розтягуємо плеєр самі (iframe не перезавантажується)
 function fullTop(on){document.documentElement.classList.toggle("pfull",on);$("fsx").hidden=!on;if(on&&!fullTop.said){fullTop.said=1;toast("Поверни телефон, щоб відео стало більшим")}}
 $("fsx").onclick=function(){fullTop(false)};
+$("snd").onclick=function(){if(tw&&tw.unmute)tw.unmute();$("snd").hidden=true};
 $("cd").onclick=function(){wsend({t:"count"})};
 function countdown(from){
  toast("⏱ "+from+" запустив(-ла) відлік");

@@ -50,6 +50,7 @@
       play: function () { if (!ready) { queued = true; return; } remoteAt = Date.now(); pl.play(); },
       pause: function () { if (!ready) { queued = false; return; } remoteAt = 0; pl.pause(); },
       seek: function (t) { if (k.t !== "v") return; want = { t: t, at: Date.now() }; if (ready) pl.seek(t); },
+      unmute: function () { if (pl) { pl.setMuted(false); if (!pl.getVolume()) pl.setVolume(0.7); } },
       destroy: function () { dead = true; clearInterval(timer); clearTimeout(slow); if (ro) ro.disconnect(); else window.removeEventListener("resize", fit); box.remove(); }
     };
     if (ctl.clip) {
@@ -66,13 +67,14 @@
     load().then(function () {
       if (dead) return;
       var P = window.Twitch.Player, o = { width: "100%", height: "100%", parent: [location.hostname], autoplay: false };
-      if (ctl.live) o.channel = k.v; else o.video = k.v;
+      if (ctl.live) { o.channel = k.v; o.autoplay = true; o.muted = true; } else // зі звуком браузер мовчки не дає стріму стартувати
+        o.video = k.v;
       pl = new P(box.id, o);
       slow = setTimeout(function () { if (!dead && !ready) cb.info("Twitch вантажиться довше, ніж зазвичай. Зачекай ще трохи"); }, 8000);
       function onReady() {
         if (dead || ready) return; ready = true; clearTimeout(slow);
         if (want) pl.seek(want.t);
-        if (queued) ctl.play();
+        if (queued) ctl.play(); else if (queued === false && ctl.live) ctl.pause();
       }
       pl.addEventListener(P.READY, onReady);
       // Для прямих ефірів Twitch часто не надсилає ні READY, ні PLAY/PAUSE (перевірено 26.12.2026), тому стан читаємо самі
