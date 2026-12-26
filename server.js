@@ -194,7 +194,7 @@ async function summary() {
     const d = dayKey(), c = await store.counts(d);
     sumCache = { t: Date.now(), v: { today: await store.visitorsOn(d), newToday: c.newToday, users: c.users } };
   }
-  return { ...sumCache.v, online: onlineN() };
+  return { ...sumCache.v, online: onlineN(), ai: !!bots.ai };
 }
 const onlineN = () => new Set([...allClients].map((c) => c.key)).size;
 
