@@ -1,12 +1,12 @@
 // Персонажі загального чату. Це боти, і сайт це чесно показує: поруч з іменем завжди 🤖, в онлайн вони не рахуються.
 // Працюють без зовнішніх сервісів: готові діалоги + відповіді людям за темою повідомлення.
-const LIVE = require("./bots_live.js");
+const LIVE = require("./bots_live.js"), TR = require("./bots_trash.js");
 // Грубі репліки звучать моментами: решту часу боти просто веселі
 const RUDE = /(^|[^а-яіїєґʼ])(бля|бл\*|сук[аи]|сцук|на?хуй|нахуя|хуй|хуя|хує|хуйн|похуй|дохуя|ніхуя|ахує|пізд|пизд|спизд|заїб|наїб|розʼїб|підйоб|заєб|йоб|хуяк|срак|сраку|обісра|насра|насця|гнид|сволот|падлюк|лох([^а-яіїєґʼ]|$)|дупу)/i;
 const isRude = (t) => [].concat(t).some((x) => RUDE.test(x));
 const SOFT = LIVE.TALKS.filter((t) => !isRude(t)), HARD = LIVE.TALKS.filter(isRude);
-const MOOD = { duel: 0.06, hard: 0.22, reply: 0.25 }; // частка прожарок, лайливих розмов і лайливих відповідей людям
-const BOTS = { m: "Мурчик", t: "Толік", v: "Віка" };
+const MOOD = { duel: 0.07, hard: 0.15, black: 0.3, arc: 0.13, ghost: 0.04, reply: 0.25 }; // частка прожарок, лайки, чорного гумору, серій серіалу, голосу з шафи; reply — лайливі відповіді людям. Решта розмов теплі
+const BOTS = { m: "Мурчик", t: "Толік", v: "Віка", s: "Голос із шафи" };
 
 // ---------- розмови між собою ----------
 const TALKS = [
@@ -239,6 +239,34 @@ function create(o) {
       let at = 200; for (const l of L) { at += Math.min(3200, delay(l.slice(2)) * 0.7); say(ch, l[0], l.slice(2), at, name, g); }
     });
   }
+  const day = () => Math.floor((now() + 2 * 36e5) / 864e5), hour = () => Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "Europe/Kyiv" }).format(new Date(now())));
+  const riddle = () => TR.RIDDLES[day() % TR.RIDDLES.length];
+  let arc = null, ep = 0, sinceRiddle = 6, riddleAt = 0;
+  // наступна серія; серіали йдуть по колу, починаючи з різного кожного дня
+  function episode() {
+    if (arc === null) arc = day() % TR.ARCS.length;
+    const A = TR.ARCS[arc], n = ep + 1, out = A.ep[ep].slice();
+    if (++ep >= A.ep.length) { ep = 0; arc = (arc + 1) % TR.ARCS.length; out.push("t:це був кінець?", "m:«" + A.name + "», " + n + " серій. завтра шось нове"); }
+    else if (rnd() < 0.6) out.push("m:далі буде. напишіть «далі» якшо не терпиться");
+    return out;
+  }
+  function askRiddle() {
+    sinceRiddle = 0; riddleAt = now(); const c = pick("rid" + day(), riddle().c);
+    return ["m:загадка дня. " + c, rnd() < 0.5 ? "t:я знаю. ні не знаю" : "v:тільки не кажіть вголос. ну або кажіть", "m:напишіть «відповідь» і слово. за правильну дам рибок"];
+  }
+  // секрети, які люди знаходять самі; win() видає рибки кімнаті й каже скільки (0 — сьогодні вже брали)
+  function secret(ch, name, text, win) {
+    const s = norm(text).trim(), n = name.replace(/ \(гість\)$/, ""), line = (x) => { let at = 500; for (const l of x) { at += delay(l.slice(2)); say(ch, l[0], fill(l.slice(2), n), at, name, gen); } };
+    const guess = /^(?:мурчик[,\s]+)?відповідь[\s:,.–-]*(.*)$/.exec(s), hit = (x) => wordsOf(x).some((w) => riddle().a.some((a) => w.startsWith(a)));
+    if (guess || (now() - riddleAt < 180000 && s.length < 30 && hit(s))) {
+      if (!hit(guess ? guess[1] : s)) { line(["m:" + pick("rno", TR.R_NO)]); return "riddle-no"; }
+      const f = win ? win() : 0; line(["m:" + (f ? pick("rok", TR.R_OK).replace("{f}", f) : pick("rhad", TR.R_HAD))]); return f ? "riddle-ok" : "riddle-had";
+    }
+    if (/^(?:мурчик[,\s]+)?(загадк[аиу]|підказк[аиу])[?!.\s]*$/.test(s)) { play(ch, askRiddle()); return "riddle"; }
+    if (/^(далі|продовження|шо далі|що далі|наступна серія)[?!.\s]*$/.test(s)) { play(ch, episode()); return "arc"; }
+    if (sweary) for (const [re, l] of TR.EGGS) if (re.test(s)) { line(l); return "egg"; }
+    return null;
+  }
   // прожарка: хто, кого і чим щоразу випадає по-новому
   function duel(two) {
     const k = ["t", "v", "m"]; for (let i = 2; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [k[i], k[j]] = [k[j], k[i]]; }
@@ -259,7 +287,7 @@ function create(o) {
   }
   return {
     // людина написала в загальний чат
-    human(ch, name, text) {
+    human(ch, name, text, win) {
       const t = now(); lastAny = t; idleTalks = 0; hello = false; busyUntil = 0; plan();
       if (!on) return null;
       if (!CRISIS.some((x) => norm(text).includes(x)) && !(detect(text) || {}).serious) note("Людина", String(text).slice(0, 200)); gen++; // розмова ботів між собою замовкає, коли пише людина
@@ -268,6 +296,7 @@ function create(o) {
       const crisis = CRISIS.some((x) => norm(text).includes(x));
       const called = wordsOf(text).some((x) => Object.values(NAMES).some((a) => a.includes(x)));
       replies = replies.filter((x) => t - x < 60000);
+      if (!crisis && t >= quietUntil && replies.length < 8 && !(detect(text) || {}).serious) { const x = secret(ch, name, text, win); if (x) { replies.push(t); return x; } }
       if (sweary && !crisis && t >= quietUntil && replies.length < 8 && !(detect(text) || {}).serious) {
         const s = norm(text), clean = name.replace(/ \(гість\)$/, "");
         if (/(підйоб|підйоп|підкол|прожар|образь|затрол)\S*\s+мене|мене\s+(підйоб|підкол|прожар|затрол)/.test(s)) { // людина сама просить
@@ -308,8 +337,15 @@ function create(o) {
       }
       if (t < nextIdle || (!hello && t - lastAny < calm) || idleTalks >= 40) return false;
       idleTalks++; hello = false;
-      const z = rnd(), tone = !sweary ? "soft" : z < MOOD.duel ? "duel" : z < MOOD.duel + MOOD.hard ? "hard" : "soft";
-      const old = () => play(ch, !sweary ? pick("talk", TALKS) : tone === "duel" ? duel() : tone === "hard" ? pick("hard", HARD) : pick("soft", TALKS.concat(SOFT)));
+      sinceRiddle++;
+      if (sinceRiddle >= 9) { play(ch, askRiddle()); return true; }
+      let z = rnd(), tone = "soft";
+      if (sweary) for (const k of ["duel", "hard", "black", "arc", "ghost"]) { if (z < MOOD[k]) { tone = k; break; } z -= MOOD[k]; }
+      if (sweary && hour() < 5 && rnd() < 0.2) tone = "night";
+      if (tone === "arc") { play(ch, episode()); return true; }
+      if (tone === "ghost" || tone === "night") { play(ch, tone === "ghost" ? pick("ghost", TR.GHOST) : pick("night", TR.NIGHT)); return true; }
+      const cat = (L) => (sweary && L[L.length - 1][0] !== "?" && rnd() < 0.05 ? L.concat(["m:" + pick("keys", TR.KEYS), "v:мурчик зійди з клавіатури", "m:я писав заповіт"]) : L); // кіт на клавіатурі
+      const old = () => play(ch, cat(!sweary ? pick("talk", TALKS) : tone === "duel" ? duel() : tone === "hard" ? pick("hard", HARD) : tone === "black" ? pick("black", TR.BLACK) : pick("soft", TALKS.concat(SOFT))));
       if (!(ai && ai.ready(true))) old();
       else {
         const g = gen; thinking = t + 40000;
@@ -331,4 +367,4 @@ function create(o) {
     get on() { return on; },
   };
 }
-module.exports = { isRude, SOFT, HARD, create, BOTS, TALKS, TOPICS, FOLLOW, NAMES };
+module.exports = { isRude, SOFT, HARD, TR, create, BOTS, TALKS, TOPICS, FOLLOW, NAMES };

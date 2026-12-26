@@ -516,7 +516,11 @@ wss.on("connection", async (ws, req) => {
       gLog.push(e); if (gLog.length > 100) gLog.shift();
       store.addMsg(e).catch((er) => console.error("addMsg:", er.message));
       allClients.forEach((c) => send(c, { t: "gchat", from: e.from, text: e.text }));
-      bots.human(botGlobal, me.name, e.text);
+      bots.human(botGlobal, me.name, e.text, () => { // загадка дня: рибки раз на добу на кімнату
+        if (room.pet.egg === dayKey()) return 0;
+        room.pet.egg = dayKey(); room.pet.fish += 25; markDirty(code);
+        all(room, { t: "pet", pet: petPub(room), act: "sync", from: "" }); all(room, { t: "toast", msg: "🔎 Загадку відгадано! +25 🐟 для Мурчика" }); return 25;
+      });
     } else if (m.t === "count") {
       all(room, { t: "count", from: me.name });
     } else if ((m.t === "petact" || m.t === "pet") && ["pet", "feed", "play", "sleep", "wake"].includes(m.act)) {
