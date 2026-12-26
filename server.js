@@ -262,13 +262,15 @@ store.cleanRooms(ROOM_TTL).catch(() => {});
 setInterval(() => store.cleanRooms(ROOM_TTL).catch(() => {}), 24 * 3600e3);
 const restoring = new Map();
 // Відео й черга кімнати зберігаються разом із Мурчиком: наступного дня можна продовжити з того ж місця
+// YouTube: 11 знаків; Twitch: tw:c:канал, tw:v:запис, tw:k:кліп
+const okVid = (id) => typeof id === "string" && /^(?:[\w-]{11}|tw:c:[a-z0-9_]{2,25}|tw:v:\d{5,15}|tw:k:[\w-]{4,120})$/.test(id), srcOf = (id) => (id.startsWith("tw:") ? "tw" : "yt");
 const nowTime = (v) => (v.playing ? v.time + (Date.now() - v.ts) / 1000 : v.time);
 function packVideo(room) { room.pet.vid = room.video ? { id: room.video.id, time: Math.max(0, Math.round((room.emptyAt && room.video.playing ? room.video.time + Math.max(0, room.emptyAt - room.video.ts) / 1000 : nowTime(room.video)) * 10) / 10), p: room.video.playing && !room.emptyAt, ts: Date.now() } : null; room.pet.vq = room.queue.slice(0, 15); }
 function unpackVideo(room) {
-  const v = room.pet.vid, ok = (id) => typeof id === "string" && /^[\w-]{11}$/.test(id);
+  const v = room.pet.vid, ok = okVid;
   if (v && ok(v.id)) {
     const gap = Date.now() - (Number(v.ts) || 0), live = !!v.p && gap < 120000; // короткий перезапуск сервера посеред перегляду не ставить на паузу
-    room.video = { id: v.id, src: "yt", playing: live, time: (Number(v.time) || 0) + (live ? gap / 1000 : 0), ts: Date.now() };
+    room.video = { id: v.id, src: srcOf(v.id), playing: live, time: (Number(v.time) || 0) + (live ? gap / 1000 : 0), ts: Date.now() };
   }
   if (Array.isArray(room.pet.vq)) room.queue = room.pet.vq.filter(ok).slice(0, 15);
 }
@@ -482,10 +484,10 @@ wss.on("connection", async (ws, req) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const num = (x) => (typeof x === "number" && isFinite(x) ? x : 0);
     const guardMute = () => { const u = muteLeft(me.key); if (!u) return false; send(me, { t: "error2", msg: "Тебе замутили в чатах " + untilText(u) + "." }); return true; };
-    if (m.t === "load" && typeof m.id === "string" && m.src !== "drive" && /^[\w-]{11}$/.test(m.id)) {
-      room.video = { id: m.id, src: "yt", playing: false, time: 0, ts: Date.now() };
+    if (m.t === "load" && m.src !== "drive" && okVid(m.id)) {
+      room.video = { id: m.id, src: srcOf(m.id), playing: false, time: 0, ts: Date.now() };
       others(room, me, { t: "load", id: m.id, src: room.video.src, from: me.name });
-    } else if (m.t === "enqueue" && /^[\w-]{11}$/.test(m.id)) {
+    } else if (m.t === "enqueue" && okVid(m.id)) {
       if (room.queue.length >= 15) return send(me, { t: "error2", msg: "Черга повна: максимум 15 відео." });
       room.queue.push(m.id);
       all(room, { t: "queue", q: room.queue, note: me.name + " додав(-ла) відео в чергу" });
@@ -494,8 +496,8 @@ wss.on("connection", async (ws, req) => {
       all(room, { t: "queue", q: room.queue });
     } else if (m.t === "next" && room.queue.length && (!room.video || m.cur === room.video.id)) {
       const id = room.queue.shift();
-      room.video = { id, src: "yt", playing: true, time: 0, ts: Date.now() };
-      all(room, { t: "load", id, src: "yt", play: true, from: me.name });
+      room.video = { id, src: srcOf(id), playing: true, time: 0, ts: Date.now() };
+      all(room, { t: "load", id, src: srcOf(id), play: true, from: me.name });
       all(room, { t: "queue", q: room.queue });
     } else if ((m.t === "mute" || m.t === "unmute") && ADMINS.has(me.key)) {
       const mins = Math.min(Math.max(Number(m.minutes) || 0, 0), 525600);

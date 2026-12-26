@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>WatchParty — дивіться разом</title>
-<meta name="description" content="Дивіться YouTube удвох, навіть коли ви далеко: спільна пауза, чат, голос і кіт Мурчик, якого ви доглядаєте разом. Безкоштовно, без додатка.">
+<meta name="description" content="Дивіться YouTube і Twitch удвох, навіть коли ви далеко: спільна пауза, чат, голос і кіт Мурчик, якого ви доглядаєте разом. Безкоштовно, без додатка.">
 <meta property="og:type" content="website"><meta property="og:site_name" content="WatchParty"><meta property="og:locale" content="uk_UA">
 <meta property="og:url" content="https://watchparty-ym6u.onrender.com/">
-<meta property="og:title" content="Дивіться YouTube разом, навіть коли ви далеко">
+<meta property="og:title" content="Дивіться YouTube і Twitch разом, навіть коли ви далеко">
 <meta property="og:description" content="Одна пауза на двох, чат, голос і спільний кіт. Безкоштовно, без додатка.">
 <meta property="og:image" content="https://watchparty-ym6u.onrender.com/assets/og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -149,6 +149,7 @@ footer b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 .who{font-size:13px;color:var(--muted);margin-top:2px}
 .player{position:relative;margin:12px auto;aspect-ratio:16/9;background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.5)}
 .player iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
+.twbox{position:absolute;top:0;left:0;transform-origin:0 0}.qt{width:104px;height:58px;border-radius:10px;background:#6d3fd1;color:#fff;font-size:12px;font-weight:600;line-height:1.25;display:flex;align-items:center;justify-content:center;text-align:center;padding:4px 20px 4px 8px;overflow:hidden;overflow-wrap:anywhere}
 .empty{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);padding:24px;font-size:14.5px;line-height:1.55;background:linear-gradient(160deg,#14141d,#0a0a10)}
 html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html.pfull #toast{z-index:310}html.pfull .player{position:fixed;inset:0;z-index:300;margin:0;width:100%!important;height:100%;aspect-ratio:auto!important;border:0;border-radius:0}
 #fsx{position:fixed;z-index:301;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:44px;min-height:44px;padding:0;border-radius:99px;font-size:22px;background:rgba(0,0,0,.65);box-shadow:none}
@@ -313,7 +314,7 @@ html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html
   <ol class="steps">
    <li><span><b>Створи кімнату</b> або зайди за кодом.</span></li>
    <li><span>Усередині натисни <b>«Запросити»</b> і надішли посилання другу.</span></li>
-   <li><span>Встав посилання на <b>YouTube</b> і дивіться разом. Голос вмикається кнопкою мікрофона.</span></li>
+   <li><span>Встав посилання на <b>YouTube</b> або <b>Twitch</b> і дивіться разом. Голос вмикається кнопкою мікрофона.</span></li>
   </ol>
   <div class="tip">Перед стартом можна натиснути «⏱ 3-2-1», щоб усі одночасно натиснули play.</div>
  </div>
@@ -322,8 +323,8 @@ html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html
 
 <section id="room" hidden>
  <div class="top"><div><b>Кімната <span id="rc"></span></b><div class="who" id="who"></div></div><div class="row"><button class="ghost" id="inv">🔗 Запросити</button><button class="ghost" id="leave">Вийти</button></div></div>
- <div class="row"><input id="url" placeholder="Посилання на YouTube" inputmode="url"><button id="go">▶</button><button class="ghost" id="addq" title="Додати в чергу">➕</button></div>
- <div class="player" id="player"><div class="empty">Встав посилання на відео. Для YouTube пауза, старт і перемотка синхронізуються в усіх.</div></div>
+ <div class="row"><input id="url" placeholder="YouTube або Twitch" inputmode="url"><button id="go">▶</button><button class="ghost" id="addq" title="Додати в чергу">➕</button></div>
+ <div class="player" id="player"><div class="empty">Встав посилання з YouTube або Twitch. Пауза, старт і перемотка спільні для всіх.</div></div>
  <button type="button" id="fsx" hidden aria-label="Вийти з повного екрана">×</button>
  <div class="ptools"><button class="mini ghost" id="ratio">⤢ 16:9</button><button class="mini ghost" id="fs">⛶ На весь екран</button></div>
  <div class="pc compact" id="petcard"></div>
@@ -345,12 +346,13 @@ html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html
 <script src="/js/share.js?v=2"></script>
 <script src="/js/pet-ui.js?v=10"></script>
 <script src="/js/together.js?v=2"></script>
+<script src="/js/twitch.js?v=1"></script>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
 var token=localStorage.getItem("wp_tok"),myName=localStorage.getItem("wp_name");
 var ws=null,roomCode=null,leaving=false,tries=0,myId=null,peers={};
-var vsrc="yt",vid=null,ifr=null,playing=false,curT=0,lastT=0,lastWall=0,hearing=false,hs=null,pending=null,pendT=null,jumpIgnore=0;
+var vsrc="yt",vid=null,ifr=null,tw=null,playing=false,curT=0,lastT=0,lastWall=0,hearing=false,hs=null,pending=null,pendT=null,jumpIgnore=0;
 function hashRoom(){var h=location.hash.slice(1).toUpperCase();return /^[A-Z0-9]{5}$/.test(h)?h:null}
 var EMO=["❤️","😂","😮","😢","🔥","👏","🥰","🍿"];
 var tabTouched=false; // поки людина сама не обрала вкладку: сам у кімнаті бачиш «Всі», удвох бачиш «Кімнату»
@@ -423,7 +425,7 @@ $("jn").onclick=function(){var c=normCode($("code").value);if(!/^[A-Z0-9]{5}$/.t
 function renderLast(){var box=$("lastroom");box.innerHTML="";var c=null;try{c=localStorage.getItem("wp_last")}catch(e){}if(!/^[A-Z0-9]{5}$/.test(c||""))return;var btn=document.createElement("button");btn.className="ghost lastbtn";btn.innerHTML='<svg class="ic"><use href="#i-history"/></svg>';btn.appendChild(document.createTextNode("Повернутись до кімнати "+c));btn.onclick=function(){enter(c)};box.appendChild(btn)}
 function enter(code){try{localStorage.setItem("wp_last",code)}catch(e){}roomCode=code;leaving=false;tries=0;history.replaceState(null,"","#"+code);$("rc").textContent=code;$("log").innerHTML="";$("glog").innerHTML="";setTab("room");peers={};tabTouched=false;show("room");connect()}
 $("leave").onclick=leaveRoom;
-function leaveRoom(){leaving=true;fullTop(false);TogetherUI.reset();if(ws)ws.close();stopVoice();clearInterval(hs);vid=null;ifr=null;vsrc="yt";$("sync").hidden=false;$("cd").hidden=true;$("player").innerHTML='<div class="empty">Встав посилання на відео. Для YouTube пауза, старт і перемотка синхронізуються в усіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
+function leaveRoom(){leaving=true;fullTop(false);TogetherUI.reset();if(ws)ws.close();stopVoice();clearInterval(hs);vid=null;ifr=null;if(tw){tw.destroy();tw=null}vsrc="yt";$("sync").hidden=false;$("cd").hidden=true;$("player").innerHTML='<div class="empty">Встав посилання з YouTube або Twitch. Пауза, старт і перемотка спільні для всіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
 $("inv").onclick=function(){var u=location.origin+"/#"+roomCode;if(navigator.share&&/iPhone|iPad|Android/i.test(navigator.userAgent)){navigator.share({title:"WatchParty",text:"Дивимось разом? Заходь до мене в кімнату 🍿",url:u}).catch(function(){});return}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(function(){toast("✓ Посилання скопійовано")},function(){err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)})}else err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)};
 
 function wsend(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
@@ -445,10 +447,10 @@ function connect(){
 function who(){var n=Object.keys(peers).map(function(k){return peers[k]});$("who").textContent="Тут: ти"+(n.length?", "+n.join(", "):" (поки сам/сама — надішли запрошення)")}
 
 function onMsg(m){
- if(m.t==="welcome"){myId=m.you;isAdmin=!!m.admin;$("glog").innerHTML="";line("sys","","Тут пишуть усі, хто зараз на сайті. Не діліться особистим 🙂 Мурчик, Толік і Віка з позначкою 🤖 це боти. Клич на імʼя, відповідять. Обережно, вони лаються (18+).",$("glog"));(m.g||[]).forEach(function(x){gline(x.from,x.text,x.bot)});setOnline(m.online||0);peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();if(!tabTouched)setTab(m.peers.length?"room":"global");sys("Ти в кімнаті 🎉");if(m.video&&!m.video.playing&&m.video.time>20)sys("▶ Можна продовжити з "+Math.floor(m.video.time/60)+":"+String(Math.floor(m.video.time%60)).padStart(2,"0"));renderQ(m.queue||[]);if(m.cat)PetUI.setCatalog(m.cat);if(m.pet)PetUI.onServer({pet:m.pet,act:"sync"});if(m.video){loadVideo(m.video.id,m.video.src||"yt");setTimeout(function(){applyRemote(m.video)},2500)}}
+ if(m.t==="welcome"){myId=m.you;isAdmin=!!m.admin;$("glog").innerHTML="";line("sys","","Тут пишуть усі, хто зараз на сайті. Не діліться особистим 🙂 Мурчик, Толік і Віка з позначкою 🤖 це боти. Клич на імʼя, відповідять. Обережно, вони лаються (18+).",$("glog"));(m.g||[]).forEach(function(x){gline(x.from,x.text,x.bot)});setOnline(m.online||0);peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();if(!tabTouched)setTab(m.peers.length?"room":"global");sys("Ти в кімнаті 🎉");if(m.video&&!m.video.playing&&m.video.time>20)sys("▶ Можна продовжити з "+Math.floor(m.video.time/60)+":"+String(Math.floor(m.video.time%60)).padStart(2,"0"));renderQ(m.queue||[]);if(m.cat)PetUI.setCatalog(m.cat);if(m.pet)PetUI.onServer({pet:m.pet,act:"sync"});if(m.video){loadVideo(m.video.id);setTimeout(function(){applyRemote(m.video)},2500)}}
  else if(m.t==="join"){peers[m.id]=m.name;who();if(!tabTouched&&!$("msg").value)setTab("room");sys(m.name+" приєднався(-лась) 👋");callPeer(m.id)}
  else if(m.t==="leave"){delete peers[m.id];who();sys(m.name+" вийшов(-ла)");closePeer(m.id)}
- else if(m.t==="load"){loadVideo(m.id,"yt");sys(m.play?"Наступне відео з черги ⏭":m.from+" вибрав(-ла) відео 🎬");if(m.play)setTimeout(function(){applyRemote({playing:true,time:0})},2500)}
+ else if(m.t==="load"){loadVideo(m.id);sys(m.play?"Наступне відео з черги ⏭":m.from+" вибрав(-ла) відео 🎬");if(m.play)setTimeout(function(){applyRemote({playing:true,time:0})},2500)}
  else if(m.t==="queue"){renderQ(m.q);if(m.note)sys(m.note)}
  else if(m.t==="pet"){onPet(m)}
  else if(m.t==="tg"||m.t==="tgday"||m.t==="tgnote"){TogetherUI.onServer(m)}
@@ -513,18 +515,30 @@ $("send").onclick=sendMsg;$("msg").addEventListener("keydown",function(e){if(e.k
 function burst(e){for(var i=0;i<3;i++)(function(i){setTimeout(function(){var s=document.createElement("div");s.className="float";s.textContent=e;s.style.left=(10+Math.random()*75)+"%";document.body.appendChild(s);setTimeout(function(){s.remove()},2700)},i*180)})(i)}
 
 // ---------- Черга ----------
-function renderQ(q){var b=$("qbox"),l=$("qlist");l.innerHTML="";b.hidden=!q.length;q.forEach(function(id,i){var d=document.createElement("div");d.className="qi";var im=document.createElement("img");im.src="https://i.ytimg.com/vi/"+encodeURIComponent(id)+"/mqdefault.jpg";im.alt="Відео "+(i+1);var x=document.createElement("button");x.textContent="×";x.setAttribute("aria-label","Прибрати з черги");x.onclick=function(){wsend({t:"dequeue",i:i})};d.appendChild(im);d.appendChild(x);l.appendChild(d)})}
-$("addq").onclick=function(){var id=parseId($("url").value);if(!id){err("Не схоже на посилання YouTube","Встав повне посилання, наприклад https://youtu.be/…");return}wsend({t:"enqueue",id:id});$("url").value=""};
+function renderQ(q){var b=$("qbox"),l=$("qlist");l.innerHTML="";b.hidden=!q.length;q.forEach(function(id,i){var d=document.createElement("div");d.className="qi";var im;if(TwitchBox.kind(id)){im=document.createElement("div");im.className="qt";im.textContent=TwitchBox.label(id)}else{im=document.createElement("img");im.src="https://i.ytimg.com/vi/"+encodeURIComponent(id)+"/mqdefault.jpg";im.alt="Відео "+(i+1)}var x=document.createElement("button");x.textContent="×";x.setAttribute("aria-label","Прибрати з черги");x.onclick=function(){wsend({t:"dequeue",i:i})};d.appendChild(im);d.appendChild(x);l.appendChild(d)})}
+$("addq").onclick=function(){var id=parseId($("url").value);if(!id){badLink();return}wsend({t:"enqueue",id:id});$("url").value=""};
 $("skip").onclick=function(){wsend({t:"next",cur:vid})};
 // ---------- Відео ----------
-function parseId(u){u=(u||"").trim();var m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);if(m)return m[1];return /^[\w-]{11}$/.test(u)?u:null}
-function cmd(f,a){if(ifr&&ifr.contentWindow)ifr.contentWindow.postMessage(JSON.stringify({event:"command",func:f,args:a||""}),"*")}
+function badLink(){err("Не впізнаю посилання","Підходить YouTube (https://youtu.be/…) і Twitch: канал, запис або кліп (https://www.twitch.tv/…).")}
+function parseId(u){u=(u||"").trim();if(/twitch\.tv\//i.test(u))return TwitchBox.parse(u);var m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);if(m)return m[1];return /^[\w-]{11}$/.test(u)?u:null}
+function cmd(f,a){if(tw){if(f==="seekTo")tw.seek(a[0]);else if(f==="playVideo")tw.play();else if(f==="pauseVideo")tw.pause();return}if(ifr&&ifr.contentWindow)ifr.contentWindow.postMessage(JSON.stringify({event:"command",func:f,args:a||""}),"*")}
 function loadVideo(id,src){
- src=src||"yt";
- if(id===vid&&ifr&&src===vsrc)return;
+ var K=TwitchBox.kind(id);src=K?"tw":"yt";
+ if(id===vid&&(ifr||tw)&&src===vsrc)return;
+ if(tw){tw.destroy();tw=null}clearInterval(hs);clearTimeout(pendT);pending=null;lastWall=0;
  vsrc=src;if(!ratTouched){ratI=0;applyRatio()}$("sync").hidden=false;$("cd").hidden=false;
  vid=id;playing=false;curT=0;lastT=0;hearing=false;
  var p=$("player");p.innerHTML="";
+ if(K){
+  ifr=null;if(!ratTouched&&p.clientWidth<480){ratI=1;applyRatio()}
+  $("sync").hidden=K.t!=="v";
+  tw=TwitchBox.mount(p,id,{state:handleState,time:onTime,
+   blocked:function(){pending=null;playing=false;toast("Браузер не дав запустити відео автоматично. Натисни ▶ на відео.")},
+   error:function(t){err("Twitch не відкрився",t)},info:toast});
+  if(K.t==="c")sys("🟣 Прямий ефір Twitch: пауза і старт спільні, але ефір у вас може відрізнятись на кілька секунд");
+  if(K.t==="k")sys("🟣 Кліпи Twitch не дають керувати паузою з сайту. Тисніть «3-2-1» і запускайте разом");
+  return;
+ }
  ifr=document.createElement("iframe");
  ifr.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";ifr.allowFullscreen=true;
  ifr.src="https://www.youtube.com/embed/"+id+"?enablejsapi=1&playsinline=1&rel=0&origin="+encodeURIComponent(location.origin);
@@ -537,7 +551,7 @@ function loadVideo(id,src){
 }
 function applyRemote(s){
  var now=Date.now();
- if(typeof s.time==="number"&&Math.abs(s.time-curT)>1.2){jumpIgnore=now+3000;cmd("seekTo",[s.time,true]);curT=s.time;lastT=s.time;lastWall=now}
+ if(!(tw&&tw.live)&&typeof s.time==="number"&&Math.abs(s.time-curT)>1.2){jumpIgnore=now+3000;cmd("seekTo",[s.time,true]);curT=s.time;lastT=s.time;lastWall=now}
  if(!!s.playing!==playing){
   pending={playing:!!s.playing,until:now+2500};
   cmd(s.playing?"playVideo":"pauseVideo");
@@ -557,6 +571,12 @@ function handleState(st){
  pending=null;
  push(pl?"play":"pause");
 }
+// Час від плеєра: якщо стрибнув не сам по собі, значить людина перемотала
+function onTime(t,quiet){
+ var now=Date.now(),exp=lastT+(playing?(now-lastWall)/1000:0);
+ if(!quiet&&lastWall&&now>jumpIgnore&&Math.abs(t-exp)>1.8){curT=t;push("seek")}
+ curT=t;lastT=t;lastWall=now;
+}
 var YTERR={2:"Некоректне посилання на відео.",5:"Плеєр не може відтворити це відео. Спробуй інше.",100:"Відео не знайдено, видалено або приватне.",101:"Автор заборонив показ цього відео на інших сайтах. Обери інше відео.",150:"Автор заборонив показ цього відео на інших сайтах. Обери інше відео."};
 window.addEventListener("message",function(ev){
  if(!ifr||ev.source!==ifr.contentWindow)return;
@@ -569,16 +589,14 @@ window.addEventListener("message",function(ev){
   var i=d.info;
   if(typeof i.playerState==="number")handleState(i.playerState);
   if(typeof i.currentTime==="number"){
-   var t=i.currentTime,exp=lastT+(playing?(now-lastWall)/1000:0);
-   if(lastWall&&now>jumpIgnore&&Math.abs(t-exp)>1.8){curT=t;push("seek")}
-   curT=t;lastT=t;lastWall=now;
+   onTime(i.currentTime);
   }
  }
 });
 $("go").onclick=function(){
  var id=parseId($("url").value);
- if(!id){err("Не схоже на посилання YouTube","Встав повне посилання, наприклад https://www.youtube.com/watch?v=… або https://youtu.be/…");return}
- loadVideo(id,"yt");wsend({t:"load",id:id});sys("Ти вибрав(-ла) відео");
+ if(!id){badLink();return}
+ loadVideo(id);wsend({t:"load",id:id});sys("Ти вибрав(-ла) відео");
 };
 var RAT=[["16:9",16/9],["4:3",4/3],["1:1",1],["3:4",3/4],["9:16",9/16]],ratI=0,ratTouched=false;
 function applyRatio(){var q=RAT[ratI],p=$("player");p.style.aspectRatio=String(q[1]);p.style.width="min(100%,"+(78*q[1]).toFixed(1)+"vh)";$("ratio").textContent="⤢ "+q[0]}
