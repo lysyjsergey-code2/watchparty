@@ -3,6 +3,7 @@ const http = require("http"), fs = require("fs"), path = require("path"), crypto
 const { WebSocketServer } = require("ws");
 const P = require("./pet.js");
 const T = require("./together.js");
+const B = require("./bots.js");
 
 const PORT = process.env.PORT || 3000;
 const DATA = process.env.DATA_DIR || path.join(__dirname, "data");
@@ -424,6 +425,15 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { if (res.headersSent) return res.end(); if (!e) return json(res, 400, { error: "Некоректний запит." }); console.error(e); json(res, 500, { error: "Помилка сервера. Спробуй ще раз за хвилину." }); }
 });
 
+// --- Персонажі чату (боти): завжди з позначкою bot, у базу й статистику не потрапляють ---
+const bots = B.create({});
+const botGlobal = {
+  typing: (who) => allClients.forEach((c) => send(c, { t: "gtype", who })),
+  say: (who, text, to) => { gLog.push({ from: who, text, bot: 1 }); if (gLog.length > 100) gLog.shift(); allClients.forEach((c) => send(c, { t: "gchat", from: who, text, bot: 1, to: to || "" })); },
+};
+const botRoom = (room) => ({ typing: () => {}, say: (who, text) => all(room, { t: "chat", from: who, text, bot: 1 }) });
+setInterval(() => { const n = Date.now(); bots.tick(botGlobal, [...allClients].filter((c) => n - (c.hb || 0) < 60000).length); }, 10000);
+
 // --- WebSocket ---
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 16384 });
 let nextId = 1;
@@ -494,10 +504,13 @@ wss.on("connection", async (ws, req) => {
       if (guardMute()) return;
       if (Date.now() - (me.lastG || 0) < 1200) return send(me, { t: "error2", msg: "Не так швидко: зачекай секунду." });
       me.lastG = Date.now();
+      const cmdB = /^\/боти\s+(стоп|старт)$/i.exec(m.text.trim());
+      if (cmdB && ADMINS.has(me.key)) { bots.set(cmdB[1].toLowerCase() === "старт"); return send(me, { t: "toast", msg: bots.on ? "🤖 Боти знову в чаті" : "🤖 Боти замовкли" }); }
       const e = { from: me.name, text: m.text.trim().slice(0, 200) };
       gLog.push(e); if (gLog.length > 100) gLog.shift();
       store.addMsg(e).catch((er) => console.error("addMsg:", er.message));
       allClients.forEach((c) => send(c, { t: "gchat", from: e.from, text: e.text }));
+      bots.human(botGlobal, me.name, e.text);
     } else if (m.t === "count") {
       all(room, { t: "count", from: me.name });
     } else if ((m.t === "petact" || m.t === "pet") && ["pet", "feed", "play", "sleep", "wake"].includes(m.act)) {
@@ -564,6 +577,7 @@ wss.on("connection", async (ws, req) => {
     } else if (m.t === "chat" && typeof m.text === "string" && m.text.trim()) {
       if (guardMute()) return;
       all(room, { t: "chat", text: m.text.slice(0, 300), from: me.name });
+      if (Date.now() - (me.lastBot || 0) > 2500 && bots.room(botRoom(room), me.name, m.text.slice(0, 300))) me.lastBot = Date.now();
     } else if (m.t === "rtc" && room.clients.get(String(m.to))) {
       send(room.clients.get(String(m.to)), { t: "rtc", from: me.id, data: m.data });
     }
