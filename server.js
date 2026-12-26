@@ -429,7 +429,7 @@ const server = http.createServer(async (req, res) => {
 const bots = B.create({});
 const botGlobal = {
   typing: (who) => allClients.forEach((c) => send(c, { t: "gtype", who })),
-  say: (who, text, to) => { gLog.push({ from: who, text, bot: 1 }); if (gLog.length > 100) gLog.shift(); allClients.forEach((c) => send(c, { t: "gchat", from: who, text, bot: 1, to: to || "" })); },
+  say: (who, text, to) => { gLog.push({ from: who, text, bot: 1 }); if (gLog.filter((x) => x.bot).length > 30) gLog.splice(gLog.findIndex((x) => x.bot), 1); if (gLog.length > 100) gLog.shift(); allClients.forEach((c) => send(c, { t: "gchat", from: who, text, bot: 1, to: to || "" })); },
 };
 const botRoom = (room) => ({ typing: () => {}, say: (who, text) => all(room, { t: "chat", from: who, text, bot: 1 }) });
 setInterval(() => { const n = Date.now(); bots.tick(botGlobal, [...allClients].filter((c) => n - (c.hb || 0) < 60000).length); }, 3000);
@@ -507,6 +507,8 @@ wss.on("connection", async (ws, req) => {
       me.lastG = Date.now();
       const cmdB = /^\/боти\s+(стоп|старт)$/i.exec(m.text.trim());
       if (cmdB && ADMINS.has(me.key)) { bots.set(cmdB[1].toLowerCase() === "старт"); return send(me, { t: "toast", msg: bots.on ? "🤖 Боти знову в чаті" : "🤖 Боти замовкли" }); }
+      const cmdS = /^\/боти\s+(чемно|мат)$/i.exec(m.text.trim());
+      if (cmdS && ADMINS.has(me.key)) { const v = bots.swear(cmdS[1].toLowerCase() === "мат"); return send(me, { t: "toast", msg: v ? "🤖 Боти знову без цензури" : "🤖 Боти більше не лаються" }); }
       const e = { from: me.name, text: m.text.trim().slice(0, 200) };
       gLog.push(e); if (gLog.length > 100) gLog.shift();
       store.addMsg(e).catch((er) => console.error("addMsg:", er.message));

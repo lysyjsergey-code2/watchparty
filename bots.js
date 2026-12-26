@@ -1,5 +1,6 @@
 // Персонажі загального чату. Це боти, і сайт це чесно показує: поруч з іменем завжди 🤖, в онлайн вони не рахуються.
 // Працюють без зовнішніх сервісів: готові діалоги + відповіді людям за темою повідомлення.
+const LIVE = require("./bots_live.js");
 const BOTS = { m: "Мурчик", t: "Толік", v: "Віка" };
 
 // ---------- розмови між собою ----------
@@ -49,7 +50,10 @@ const TALKS = [
 // ---------- відповіді людям ----------
 // t — слова-початки, p — фрази; r — репліки по ботах; {n} — імʼя людини; ask — бот чекає відповідь на цю тему
 const TOPICS = [
-  { id: "site", p: ["як створити кімнат", "як зайти в кімнат", "як запросит", "не працює", "не грає", "не вантаж", "немає звуку", "нема звуку", "не чути", "як користуват", "як дивитись", "як дивитися", "шо тут робит", "що тут робит", "що це за сайт", "шо це за сайт"], serious: 1, r: {
+  { id: "invite", p: ["як запросит", "як покликат", "як додати друг", "як подивитись разом", "як дивитись разом"], serious: 1, r: {
+    t: ["{n} в кімнаті зверху жмеш запросити і кидаєш лінк своїй людині. їй навіть реєструватись не треба"],
+    v: ["{n} кнопка запросити зверху, лінк кидаєш куди хочеш. людина заходить гостем і дивитесь разом"] } },
+  { id: "site", p: ["як створити кімнат", "як зайти в кімнат", "не працює", "не грає", "не вантаж", "немає звуку", "нема звуку", "не чути", "як користуват", "як дивитись", "як дивитися", "шо тут робит", "що тут робит", "що це за сайт", "шо це за сайт"], serious: 1, r: {
     t: ["{n} дивись. в кімнаті зверху жмеш запросити і кидаєш лінк своїй людині. тоді вставляєш ютуб і все", "якшо відео мовчить тицьни по ньому пальцем, телефони самі звук не вмикають. а якшо пише шо автор заборонив то бери інше відео", "{n} ну тут просто: ютуб вдвох, пауза в обох одна. лінк зверху вставляєш"],
     v: ["{n} спробуй сторінку оновити, часто помагає. і кнопка синхронізувати є під чатом", "тут дивляться ютуб разом. створюєш кімнату, кидаєш посилання і воно йде однаково в обох"] } },
   { id: "bot", p: ["ти бот", "ви бот", "це бот", "ви боти", "ти жив", "ти реальн", "ви реальн", "ти людина", "ви люди", "справжні люди", "штучний", "ти робот", "ти хто", "хто ти", "ви хто", "хто ви"], r: {
@@ -155,21 +159,27 @@ function create(o) {
   const rnd = o.random || Math.random, later = o.later || ((f, ms) => setTimeout(f, ms)), now = o.now || Date.now;
   const bags = new Map(), lastHuman = [], waits = new Map();
   const seen = new Map();
-  let hello = false, on = true, busyUntil = 0, idleTalks = 0, lastAny = -1e12, nextIdle = 0, gen = 0, quietUntil = 0, epoch = 0, replies = [];
-  const plan = () => { nextIdle = now() + (3 + rnd() * 4) * 60000; };
+  let hello = false, on = true, sweary = true, cur = null, open = null, busyUntil = 0, idleTalks = 0, lastAny = -1e12, nextIdle = 0, gen = 0, quietUntil = 0, epoch = 0, replies = [];
+  // перші 10 розмов ідуть майже підряд, далі рідше
+  const plan = () => { nextIdle = now() + (idleTalks < 10 ? 25000 + rnd() * 35000 : 120000 + rnd() * 120000); };
+  const poolOf = (id, base) => { // звичайні репліки + лайливі, якщо режим увімкнено
+    const x = sweary && LIVE.REPLIES[id]; if (!x) return base;
+    const o = {}; for (const k of new Set([...Object.keys(base), ...Object.keys(x)])) o[k] = [...(base[k] || []), ...(x[k] || [])];
+    return o;
+  };
   plan();
   // мішок: поки всі репліки не прозвучали, жодна не повторюється
   function pick(key, arr) {
     let b = bags.get(key);
-    if (!b || !b.length) { b = arr.map((_, i) => i); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } bags.set(key, b); }
+    if (!b || !b.length || Math.max(...b) >= arr.length) { b = arr.map((_, i) => i); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } bags.set(key, b); }
     return arr[b.pop()];
   }
   const delay = (t) => 900 + Math.min(5200, t.length * 65) + rnd() * 1600;
-  function say(ch, who, text, at, to, g) { // показати «друкує», потім репліку
+  function say(ch, who, text, at, to, g, done) { // показати «друкує», потім репліку
     const ep = epoch, live = () => on && ep === epoch && (g === undefined || g === gen);
     const type = Math.min(at - 200, 600 + text.length * 55);
     later(() => { if (live()) ch.typing(BOTS[who]); }, Math.max(0, at - type));
-    later(() => { if (live()) { lastAny = now(); ch.say(BOTS[who], text, to); } }, at);
+    later(() => { if (live()) { lastAny = now(); ch.say(BOTS[who], text, to); if (done) done(); } }, at);
   }
   const fill = (s, n) => { const x = s.replace(/\{n\}/g, n); return x; };
   function detect(text) {
@@ -184,34 +194,46 @@ function create(o) {
     const w = wordsOf(text), who = Object.keys(NAMES).find((k) => w.some((x) => NAMES[k].includes(x)));
     const n = norm(name.replace(/ \(гість\)$/, "")), key = name;
     if (CRISIS.some((x) => norm(text).includes(x))) {
-      gen++; epoch++; quietUntil = now() + 15 * 60000; waits.clear();
+      gen++; epoch++; cur = null; open = null; quietUntil = now() + 15 * 60000; waits.clear();
       say(ch, "v", fill(CRISIS_MSG, name.replace(/ \(гість\)$/, "")), 1500, name); return "crisis";
     }
     if (now() < quietUntil && !who) return null;
     const rest = who ? text.replace(new RegExp(NAMES[who].join("|"), "gi"), " ") : text;
     let topic = detect(rest) || (who && !wordsOf(rest).length ? TOPICS.find((x) => x.id === (who === "m" ? "cat" : "hi")) : null);
-    const wait = waits.get(key); waits.delete(key);
+    const wait = waits.get(key) || (open && now() - open.t < 120000 ? open : null); waits.delete(key); open = null;
     let pool, id, ask = null, first = who;
     if (wait && now() - wait.t < 180000 && (!topic || ["film", "series"].includes(topic.id)) && !/\?/.test(text)) { pool = FOLLOW[wait.ask]; id = "f:" + wait.ask; if (!first) first = wait.who; }
     else if (topic) { pool = topic.r; id = topic.id; ask = topic.ask; }
     else if (/\?/.test(text) || /^(хто|що|шо|де|коли|чого|чому|як|який|яка|яке|скільки|котра|навіщо|куди)$/.test(wordsOf(rest)[0] || "")) { pool = ANY_Q; id = "q"; }
     else { pool = ANY; id = "any"; }
+    if (!(topic && topic.serious && id === topic.id)) pool = poolOf(id, pool);
     const can = Object.keys(pool);
     if (!first || !pool[first]) first = can[Math.floor(rnd() * can.length)];
     const line = fill(pick(id + first, pool[first]), n), at = 700 + delay(line);
     say(ch, first, line, at, name);
     if (ask && /\?|а ти|який|шо дивишся|як ти|в тебе як|зізнавайся|кажи/.test(line)) waits.set(key, { t: now(), ask, who: first });
     // інколи встрягає ще один
-    if (!force && !(topic && topic.serious) && can.length > 1 && rnd() < 0.3) {
-      const two = can.filter((x) => x !== first)[Math.floor(rnd() * (can.length - 1))], l2 = fill(pick(id + two, pool[two]), n).replace(/\?$/, "");
+    if (!force && !(topic && topic.serious) && can.length > 1 && rnd() < (sweary ? 0.5 : 0.3)) {
+      const two = can.filter((x) => x !== first)[Math.floor(rnd() * (can.length - 1))];
+      const jab = sweary && rnd() < 0.45 ? pick("jab" + two, LIVE.BANTER[two].filter((x) => first === "v" ? !/мурчик/.test(x) : first === "m" ? !/^віка/.test(x) : !/^(віка|мурчик)/.test(x))) : null;
+      const l2 = jab || fill(pick(id + two, pool[two]), n).replace(/\?$/, "");
       say(ch, two, l2, at + delay(l2) + 600, name);
     }
     return id;
   }
+  function play(ch, talk) {
+    const ask = talk[talk.length - 1][0] === "?" ? talk[talk.length - 1].slice(1) : null, lines = ask ? talk.slice(0, -1) : talk;
+    const t = now(), g = gen, me = { lines: talk, i: 0, g, t }; let at = 500; cur = me;
+    lines.forEach((l, k) => {
+      const text = l.slice(2); at += delay(text);
+      say(ch, l[0], text, at, null, g, () => { me.i = k + 1; me.t = now(); if (k === lines.length - 1) { cur = null; if (ask) open = { t: now(), ask, who: l[0] }; } });
+    });
+    busyUntil = t + at; plan(); nextIdle += at;
+  }
   return {
     // людина написала в загальний чат
     human(ch, name, text) {
-      const t = now(); lastAny = t; idleTalks = 0; hello = false; plan();
+      const t = now(); lastAny = t; idleTalks = 0; hello = false; busyUntil = 0; plan();
       if (!on) return null;
       gen++; // розмова ботів між собою замовкає, коли пише людина
       while (lastHuman.length && t - lastHuman[0].t > 120000) lastHuman.shift();
@@ -220,7 +242,7 @@ function create(o) {
       const called = wordsOf(text).some((x) => Object.values(NAMES).some((a) => a.includes(x)));
       replies = replies.filter((x) => t - x < 60000);
       if (!crisis && replies.length >= 8) return null;                // не засмічуємо чат
-      if (!crisis && !called && !(detect(text) || {}).serious && rnd() > (othersTalk ? 0.12 : 0.92)) return null; // люди говорять між собою: майже не ліземо
+      if (!crisis && !called && !(detect(text) || {}).serious && rnd() > (othersTalk ? 0.12 : 1)) return null; // люди говорять між собою: майже не ліземо
       replies.push(t);
       return answer(ch, name, text);
     },
@@ -232,11 +254,19 @@ function create(o) {
     // викликається раз на кілька секунд; people — скільки живих людей на сайті
     tick(ch, people) {
       const t = now();
-      if (!on || !people || t < nextIdle || t < busyUntil || t < quietUntil || (!hello && t - lastAny < 150000) || idleTalks >= 4) return false;
-      idleTalks++; hello = false; plan();
-      const talk = pick("talk", TALKS), g = gen; let at = 500;
-      for (const l of talk) { const text = l.slice(2); at += delay(text); say(ch, l[0], text, at, null, g); }
-      busyUntil = t + at; lastAny = t + at; nextIdle += at;
+      if (!on || !people || t < busyUntil || t < quietUntil) return false;
+      const crowd = new Set(lastHuman.filter((x) => t - x.t < 120000).map((x) => x.name)).size > 1; // люди говорять між собою
+      const calm = crowd ? 90000 : 25000;
+      // людина перебила розмову: відповіли їй і договорюємо своє
+      if (cur && cur.g !== gen) {
+        const rest = cur.lines.slice(cur.i);
+        if (rest.length < 2 || t - cur.t > 180000) cur = null;
+        else if (t - lastAny >= (crowd ? 90000 : 14000)) { play(ch, rest); return true; }
+        else return false;
+      }
+      if (t < nextIdle || (!hello && t - lastAny < calm) || idleTalks >= 40) return false;
+      idleTalks++; hello = false;
+      play(ch, sweary && rnd() < 0.75 ? pick("live", LIVE.TALKS) : pick("talk", TALKS));
       return true;
     },
     // хтось зайшов: якщо в чаті тихо, за кілька секунд починається розмова
@@ -247,7 +277,8 @@ function create(o) {
       if (t < busyUntil || t < quietUntil || t - lastAny < 45000) return false;
       nextIdle = t + 5000; hello = true; return true;
     },
-    set(v) { on = !!v; gen++; return on; },
+    swear(v) { sweary = !!v; gen++; cur = null; return sweary; },
+    set(v) { on = !!v; gen++; cur = null; busyUntil = 0; return on; },
     get on() { return on; },
   };
 }
