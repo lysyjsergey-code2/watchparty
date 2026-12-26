@@ -346,7 +346,7 @@ html.pfull,html.pfull body{overflow:hidden}html.pfull .float,html.pfull .cd,html
 <script src="/js/share.js?v=2"></script>
 <script src="/js/pet-ui.js?v=10"></script>
 <script src="/js/together.js?v=2"></script>
-<script src="/js/twitch.js?v=2"></script>
+<script src="/js/twitch.js?v=3"></script>
 <script>
 (function(){
 var $=function(i){return document.getElementById(i)};
@@ -556,7 +556,7 @@ function applyRemote(s){
   pending={playing:!!s.playing,until:now+2500};
   cmd(s.playing?"playVideo":"pauseVideo");
   clearTimeout(pendT);
-  pendT=setTimeout(function(){if(pending){var w=pending.playing;pending=null;if(w&&!playing)toast("Браузер не дав запустити відео автоматично. Натисни ▶ на відео.")}},2600);
+  pendT=setTimeout(function(){if(pending){var w=pending.playing;pending=null;if(w&&!playing)toast(tw&&tw.live?"Twitch запускає стрім, інколи спершу йде реклама. Якщо не почнеться, натисни ▶ на відео.":"Браузер не дав запустити відео автоматично. Натисни ▶ на відео.")}},2600);
  }
 }
 function push(why){wsend({t:"state",playing:playing,time:curT,why:why})}

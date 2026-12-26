@@ -37,7 +37,7 @@
 
   // cb: state(1 грає | 2 пауза | 0 кінець), time(сек), blocked(), error(текст), info(текст)
   function mount(host, id, cb) {
-    var k = kind(id), dead = false, pl = null, ready = false, slow = null, timer = null, want = null, queued = null, remoteAt = 0, mute = 0, started = false;
+    var k = kind(id), dead = false, pl = null, ready = false, slow = null, timer = null, want = null, queued = null, remoteAt = 0, mute = 0, started = false, last = 2;
     var box = document.createElement("div"); box.className = "twbox"; box.id = "tw" + Math.random().toString(36).slice(2); host.appendChild(box);
     function fit() {
       var w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
@@ -69,22 +69,31 @@
       if (ctl.live) o.channel = k.v; else o.video = k.v;
       pl = new P(box.id, o);
       slow = setTimeout(function () { if (!dead && !ready) cb.info("Twitch вантажиться довше, ніж зазвичай. Зачекай ще трохи"); }, 8000);
-      pl.addEventListener(P.READY, function () {
+      function onReady() {
         if (dead || ready) return; ready = true; clearTimeout(slow);
         if (want) pl.seek(want.t);
         if (queued) ctl.play();
-        if (!ctl.live) timer = setInterval(function () { if (!dead) cb.time(now()); }, 500);
-      });
-      pl.addEventListener(P.PLAY, function () { if (dead) return; if (!started) { started = true; if (want) { want.at = Date.now(); pl.seek(want.t); } } if (!ctl.live) cb.time(now(), true); cb.state(1); });
+      }
+      pl.addEventListener(P.READY, onReady);
+      // Для прямих ефірів Twitch часто не надсилає ні READY, ні PLAY/PAUSE (перевірено 26.12.2026), тому стан читаємо самі
+      timer = setInterval(function () {
+        if (dead) return; var s = {}, paused = true;
+        try { s = pl.getPlaybackStats() || {}; paused = pl.isPaused(); if (!ready && s.displayResolution && (pl.getQualities() || []).length > 1) onReady(); } catch (e) { return; }
+        if (!ready) return;
+        if (!ctl.live) { cb.time(now()); return; }
+        if (paused) { if (last === 1) { last = 2; cb.state(2); } }
+        else if (s.bufferSize > 0 && last !== 1) { last = 1; cb.state(1); } // поки йде реклама чи завантаження, буфер порожній
+      }, 500);
+      pl.addEventListener(P.PLAY, function () { if (dead) return; if (!started) { started = true; if (want) { want.at = Date.now(); pl.seek(want.t); } } if (!ctl.live) cb.time(now(), true); last = 1; cb.state(1); });
       pl.addEventListener(P.PAUSE, function () {
         if (dead) return;
         if (Date.now() < mute) return;
         if (remoteAt && Date.now() - remoteAt < 1500) { // пауза одразу після запуску: або браузер заблокував, або натиснула людина
-          setTimeout(function () { if (!dead && Date.now() >= mute && pl.isPaused() !== false) cb.state(2); }, 500); return;
+          setTimeout(function () { if (!dead && Date.now() >= mute && pl.isPaused() !== false) { last = 2; cb.state(2); } }, 500); return;
         }
-        cb.state(2);
+        last = 2; cb.state(2);
       });
-      function block() { if (Date.now() < mute) return; mute = Date.now() + 1500; remoteAt = 0; cb.blocked(); }
+      function block() { if (Date.now() < mute) return; mute = Date.now() + 1500; remoteAt = 0; last = 2; cb.blocked(); }
       if (P.PLAYBACK_BLOCKED) pl.addEventListener(P.PLAYBACK_BLOCKED, function () { if (!dead) block(); });
       pl.addEventListener(P.ENDED, function () { if (!dead) cb.state(0); });
       if (P.OFFLINE) pl.addEventListener(P.OFFLINE, function () { clearTimeout(slow); if (!dead && ctl.live) cb.info("Канал " + k.v + " зараз не в ефірі"); });
