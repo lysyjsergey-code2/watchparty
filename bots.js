@@ -221,6 +221,15 @@ function create(o) {
     }
     return id;
   }
+  // прожарка: хто, кого і чим щоразу випадає по-новому
+  function duel(two) {
+    const k = ["t", "v", "m"]; for (let i = 2; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [k[i], k[j]] = [k[j], k[i]]; }
+    const [a, b, c] = k, hit = (x, y) => x + ":" + pick("roast" + y, LIVE.ROAST[y]), back = (x) => x + ":" + pick("back" + x, LIVE.BACK[x]), look = (x) => x + ":" + pick("look" + x, LIVE.LOOK[x]);
+    const out = [hit(a, b), look(c), back(b), hit(b, a)];
+    if (rnd() < 0.5) out.push(back(a)); else out.push(look(c), back(a));
+    if (two || rnd() < 0.45) out.push(hit(c, rnd() < 0.5 ? a : b));
+    return out.concat(pick("peace", LIVE.PEACE));
+  }
   function play(ch, talk) {
     const ask = talk[talk.length - 1][0] === "?" ? talk[talk.length - 1].slice(1) : null, lines = ask ? talk.slice(0, -1) : talk;
     const t = now(), g = gen, me = { lines: talk, i: 0, g, t }; let at = 500; cur = me;
@@ -241,6 +250,15 @@ function create(o) {
       const crisis = CRISIS.some((x) => norm(text).includes(x));
       const called = wordsOf(text).some((x) => Object.values(NAMES).some((a) => a.includes(x)));
       replies = replies.filter((x) => t - x < 60000);
+      if (sweary && !crisis && t >= quietUntil && replies.length < 8 && !(detect(text) || {}).serious) {
+        const s = norm(text), clean = name.replace(/ \(гість\)$/, "");
+        if (/(підйоб|підйоп|підкол|прожар|образь|затрол)\S*\s+мене|мене\s+(підйоб|підкол|прожар|затрол)/.test(s)) { // людина сама просить
+          replies.push(t); const k = ["t", "v", "m"].sort(() => rnd() - 0.5).slice(0, 2); let at = 700;
+          for (const x of k) { const l = fill(pick("tome" + x, LIVE.TOME[x]), clean); at += delay(l); say(ch, x, l, at, name); }
+          return "tome";
+        }
+        if (/посвар|батл|прожар|підйоб|підйоп|срач/.test(s)) { replies.push(t); play(ch, duel(true)); return "duel"; }
+      }
       if (!crisis && replies.length >= 8) return null;                // не засмічуємо чат
       if (!crisis && !called && !(detect(text) || {}).serious && rnd() > (othersTalk ? 0.12 : 1)) return null; // люди говорять між собою: майже не ліземо
       replies.push(t);
@@ -266,7 +284,8 @@ function create(o) {
       }
       if (t < nextIdle || (!hello && t - lastAny < calm) || idleTalks >= 40) return false;
       idleTalks++; hello = false;
-      play(ch, sweary && rnd() < 0.75 ? pick("live", LIVE.TALKS) : pick("talk", TALKS));
+      const z = rnd();
+      play(ch, !sweary ? pick("talk", TALKS) : z < 0.3 ? duel() : z < 0.85 ? pick("live", LIVE.TALKS) : pick("talk", TALKS));
       return true;
     },
     // хтось зайшов: якщо в чаті тихо, за кілька секунд починається розмова
