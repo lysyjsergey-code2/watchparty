@@ -124,11 +124,14 @@ const verify = (tok) => {
 };
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString("hex");
 // Адміни: Sergey завжди, плюс будь-які імена через ADMIN_USER (через кому)
+const GUEST = "guest:"; // двокрапка заборонена в іменах, тому з акаунтами не перетнеться
+const isGuest = (key) => key.startsWith(GUEST);
 const ADMINS = new Set(["sergey", ...(process.env.ADMIN_USER || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)]);
 
 // --- облік візитів і часу на сайті ---
 const seenVisit = new Set();
 function markVisit(key) {
+  if (isGuest(key)) return;
   const d = dayKey(), k = d + "|" + key;
   if (seenVisit.has(k)) return;
   if (seenVisit.size > 5000) seenVisit.clear();
@@ -140,7 +143,7 @@ const primary = (me) => { for (const c of allClients) if (c.key === me.key) retu
 function credit(me) {
   const now = Date.now(), sec = Math.min((now - me.mark) / 1000, 660);
   me.mark = now;
-  if (sec <= 0 || !primary(me)) return;
+  if (sec <= 0 || isGuest(me.key) || !primary(me)) return;
   const p = pend.get(me.key) || { name: me.name, sec: 0 };
   p.sec += sec; p.name = me.name; pend.set(me.key, p);
 }
@@ -154,7 +157,6 @@ async function flush() {
 let flushT = null;
 const soonFlush = () => { clearTimeout(flushT); flushT = setTimeout(flush, 3000); };
 setInterval(flush, 10 * 60e3); // рідко, щоб безкоштовна база могла «засинати»
-process.on("SIGTERM", () => flush().finally(() => process.exit(0)));
 const mutes = new Map(); // key -> {name, until}
 store.allMutes().then((rows) => rows.forEach((r) => mutes.set(r.key, { name: r.name, until: r.until })), (e) => console.error("allMutes:", e.message));
 function muteLeft(key) {
@@ -201,7 +203,7 @@ async function topList(n) {
   const add = (k, name, sec) => { const e = map.get(k) || { name, seconds: 0 }; e.seconds += sec; map.set(k, e); };
   pend.forEach((v, k) => add(k, v.name, v.sec));
   const seen = new Set();
-  allClients.forEach((c) => { if (seen.has(c.key)) return; seen.add(c.key); add(c.key, c.name, (now - c.mark) / 1000); });
+  allClients.forEach((c) => { if (seen.has(c.key) || isGuest(c.key)) return; seen.add(c.key); add(c.key, c.name, (now - c.mark) / 1000); });
   return [...map.values()].sort((a, b) => b.seconds - a.seconds).slice(0, n).map((e) => ({ name: e.name, seconds: Math.round(e.seconds) }));
 }
 async function publicStats() {
@@ -221,7 +223,13 @@ async function adminStats() {
 }
 
 // --- HTTP ---
-const fails = new Map(); // простий захист від підбору пароля
+// Захист від підбору пароля й масових реєстрацій. На Render усі запити йдуть через проксі, тому адресу беремо із заголовка.
+const hits = new Map(); // ключ -> {n, t}
+const WIN = 10 * 60e3;
+const clientIp = (req) => String(req.headers["x-forwarded-for"] || "").split(",")[0].trim().slice(0, 64) || req.socket.remoteAddress;
+const hitN = (k) => { const h = hits.get(k); return h && Date.now() - h.t < WIN ? h.n : 0; };
+const hit = (k) => { const n = hitN(k), h = hits.get(k); hits.set(k, { n: n + 1, t: n ? h.t : Date.now() }); };
+setInterval(() => { const n = Date.now(); hits.forEach((h, k) => { if (n - h.t > WIN) hits.delete(k); }); }, WIN).unref();
 const joinFails = new Map(); // захист від підбору кодів кімнат (за акаунтом)
 function json(res, code, obj) { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); }
 function body(req) {
@@ -244,7 +252,7 @@ async function flushRooms() {
   for (const code of [...dirtyRooms]) {
     dirtyRooms.delete(code);
     const r = rooms.get(code); if (!r) continue;
-    P.tick(r.pet, Date.now());
+    P.tick(r.pet, Date.now()); packVideo(r);
     try { await store.saveRoom(code, r.pet, r.created); } catch (e) { dirtyRooms.add(code); console.error("saveRoom:", e.message); }
   }
 }
@@ -252,6 +260,17 @@ setInterval(flushRooms, 20000);
 store.cleanRooms(ROOM_TTL).catch(() => {});
 setInterval(() => store.cleanRooms(ROOM_TTL).catch(() => {}), 24 * 3600e3);
 const restoring = new Map();
+// Відео й черга кімнати зберігаються разом із Мурчиком: наступного дня можна продовжити з того ж місця
+const nowTime = (v) => (v.playing ? v.time + (Date.now() - v.ts) / 1000 : v.time);
+function packVideo(room) { room.pet.vid = room.video ? { id: room.video.id, time: Math.max(0, Math.round((room.emptyAt && room.video.playing ? room.video.time + Math.max(0, room.emptyAt - room.video.ts) / 1000 : nowTime(room.video)) * 10) / 10), p: room.video.playing && !room.emptyAt, ts: Date.now() } : null; room.pet.vq = room.queue.slice(0, 15); }
+function unpackVideo(room) {
+  const v = room.pet.vid, ok = (id) => typeof id === "string" && /^[\w-]{11}$/.test(id);
+  if (v && ok(v.id)) {
+    const gap = Date.now() - (Number(v.ts) || 0), live = !!v.p && gap < 120000; // короткий перезапуск сервера посеред перегляду не ставить на паузу
+    room.video = { id: v.id, src: "yt", playing: live, time: (Number(v.time) || 0) + (live ? gap / 1000 : 0), ts: Date.now() };
+  }
+  if (Array.isArray(room.pet.vq)) room.queue = room.pet.vq.filter(ok).slice(0, 15);
+}
 function makeRoom(pet, created) { return { clients: new Map(), video: null, queue: [], pet, created: created || Date.now() }; }
 async function restoreRoom(code) {
   if (rooms.has(code)) return rooms.get(code);
@@ -261,6 +280,7 @@ async function restoreRoom(code) {
     if (!rec || Date.now() - rec.last > ROOM_TTL) return null;
     if (rooms.has(code)) return rooms.get(code);
     const room = makeRoom(P.revive(rec.pet, Date.now()), rec.created);
+    unpackVideo(room);
     rooms.set(code, room);
     return room;
   })().finally(() => restoring.delete(code));
@@ -335,33 +355,46 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && /^\/(js|css|assets)\//.test(req.url)) return serveStatic(req, res);
     if (req.method === "GET" && (req.url === "/" || req.url.startsWith("/?") || req.url.startsWith("/#"))) return servePage(res, "index.html");
     if (req.method === "POST" && (req.url === "/api/register" || req.url === "/api/login")) {
-      const ip = req.socket.remoteAddress;
-      const f = fails.get(ip) || { n: 0, t: 0 };
-      if (f.n >= 8 && Date.now() - f.t < 10 * 60e3) return json(res, 429, { error: "Забагато невдалих спроб. Зачекай 10 хвилин і спробуй знову." });
+      const ip = clientIp(req);
       const { name, password } = await body(req);
       if (typeof name !== "string" || typeof password !== "string") return json(res, 400, { error: "Заповни імʼя та пароль." });
       const key = name.trim().toLowerCase();
       if (req.url === "/api/register") {
+        if (hitN("r|" + ip) >= 20) return json(res, 429, { error: "Забагато реєстрацій із цієї мережі. Зачекай 10 хвилин." });
         if (!/^[\p{L}\p{N}_.-]{2,20}$/u.test(name.trim())) return json(res, 400, { error: "Імʼя: 2–20 символів, лише літери, цифри та _ . -" });
         if (password.length < 6) return json(res, 400, { error: "Пароль занадто короткий: потрібно щонайменше 6 символів." });
         const salt = crypto.randomBytes(16).toString("hex");
         const nu = { name: name.trim(), salt, hash: hash(password, salt) };
         if (!(await store.create(key, nu))) return json(res, 409, { error: "Таке імʼя вже зайняте. Обери інше або увійди." });
-        markVisit(key);
+        hit("r|" + ip); markVisit(key);
         return json(res, 200, { token: sign(key, nu.name), name: nu.name });
       }
+      const kPair = "l|" + ip + "|" + key.slice(0, 24), kName = "n|" + key.slice(0, 24), kIp = "i|" + ip;
+      if (hitN(kPair) >= 8 || hitN(kName) >= 40 || hitN(kIp) >= 40) return json(res, 429, { error: "Забагато невдалих спроб. Зачекай 10 хвилин і спробуй знову." });
       const u = await store.get(key);
       if (!u || hash(password, u.salt) !== u.hash) {
-        fails.set(ip, { n: f.n + 1, t: Date.now() });
+        hit(kPair); hit(kName); hit(kIp);
         return json(res, 401, { error: "Невірне імʼя або пароль." });
       }
-      fails.delete(ip);
+      hits.delete(kPair);
       markVisit(key);
       return json(res, 200, { token: sign(key, u.name), name: u.name });
+    }
+    // Гість за запрошенням: лише імʼя, без пароля. Акаунт у базі не створюється.
+    if (req.method === "POST" && req.url === "/api/guest") {
+      const ip = clientIp(req), { name, room: rc } = await body(req);
+      if (hitN("g|" + ip) >= 30) return json(res, 429, { error: "Забагато спроб із цієї мережі. Зачекай 10 хвилин." });
+      hit("g|" + ip);
+      const nm = String(name || "").trim(), code = String(rc || "").toUpperCase();
+      if (!/^[\p{L}\p{N}_.-]{2,20}$/u.test(nm)) return json(res, 400, { error: "Імʼя: 2–20 символів, лише літери, цифри та _ . -" });
+      if (!/^[A-Z0-9]{5}$/.test(code) || !(await restoreRoom(code))) return json(res, 404, { error: "Кімнату не знайдено. Попроси нове посилання." });
+      const shown = nm + " (гість)";
+      return json(res, 200, { token: sign(GUEST + crypto.randomBytes(9).toString("hex"), shown), name: shown, guest: true });
     }
     if (req.method === "POST" && req.url === "/api/room") {
       const who = verify((req.headers.authorization || "").replace("Bearer ", ""));
       if (!who) return json(res, 401, { error: "Сесія закінчилась. Увійди знову." });
+      if (isGuest(who.key)) return json(res, 403, { error: "Щоб мати свою кімнату й Мурчика, створи акаунт. Це 10 секунд." });
       const code = newCode();
       const room = makeRoom(P.newPet(Date.now()));
       rooms.set(code, room);
@@ -413,6 +446,11 @@ wss.on("connection", async (ws, req) => {
   if (ws.readyState !== 1) return;
   if (room.clients.size >= 6) return fail(ws, 4403, "У кімнаті вже 6 людей — це максимум.");
 
+  // усі виходили довше ніж на 20 с: відео чекає там, де його залишили
+  if (!room.clients.size && room.emptyAt) {
+    if (room.video && room.video.playing && Date.now() - room.emptyAt > 20000) room.video = { ...room.video, playing: false, time: room.video.time + Math.max(0, room.emptyAt - room.video.ts) / 1000, ts: Date.now() };
+    room.emptyAt = 0;
+  }
   const me = { id: String(nextId++), name: who.name, key: who.key, ws, alive: true, mark: Date.now() };
   room.clients.set(me.id, me);
   allClients.add(me);
@@ -424,7 +462,7 @@ wss.on("connection", async (ws, req) => {
     video = { ...room.video };
     if (video.playing) video.time += (Date.now() - video.ts) / 1000;
   }
-  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petPub(room), cat: P.catalogPublic(), g: gLog.slice(-50), online: onlineN(), admin: ADMINS.has(me.key) });
+  send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petPub(room), cat: P.catalogPublic(), g: gLog.slice(-50), online: onlineN(), admin: ADMINS.has(me.key), guest: isGuest(me.key) });
   sendTg(room, me);
   others(room, me, { t: "join", id: me.id, name: me.name });
   allClients.forEach((c) => send(c, { t: "online", n: onlineN() }));
@@ -452,6 +490,7 @@ wss.on("connection", async (ws, req) => {
       const mins = Math.min(Math.max(Number(m.minutes) || 0, 0), 525600);
       (m.t === "mute" ? doMute(m.name, mins) : doUnmute(m.name)).then((r) => send(me, { t: "toast", msg: r.error || (m.t === "mute" ? "🔇 " + r.name + " замучено " + untilText(r.until) : "🔊 Мут знято з " + r.name) }));
     } else if (m.t === "gchat" && typeof m.text === "string" && m.text.trim()) {
+      if (isGuest(me.key)) return send(me, { t: "error2", msg: "Загальний чат лише для тих, хто має акаунт." });
       if (guardMute()) return;
       if (Date.now() - (me.lastG || 0) < 1200) return send(me, { t: "error2", msg: "Не так швидко: зачекай секунду." });
       me.lastG = Date.now();
@@ -537,13 +576,14 @@ wss.on("connection", async (ws, req) => {
     soonFlush();
     allClients.forEach((c) => send(c, { t: "online", n: onlineN() }));
     others(room, me, { t: "leave", id: me.id, name: me.name });
-    if (!room.clients.size) { const c = roomCode(room); if (c) { markDirty(c); flushRooms(); } setTimeout(() => { const r = [...rooms].find(([, v]) => v === room); if (r && !room.clients.size) rooms.delete(r[0]); }, 10 * 60e3); }
+    if (!room.clients.size) { room.emptyAt = Date.now(); const c = roomCode(room); if (c) { markDirty(c); flushRooms(); } setTimeout(() => { const r = [...rooms].find(([, v]) => v === room); if (r && !room.clients.size) rooms.delete(r[0]); }, 10 * 60e3); }
   });
 });
 setInterval(() => wss.clients.forEach((w) => { /* пінг, щоб не рвалось через проксі */ w.ping(); }), 30000);
 
 // при перезапуску Render: зберегти всі кімнати
-const bye = () => { [...rooms.keys()].forEach(markDirty); flushRooms().finally(() => process.exit(0)); setTimeout(() => process.exit(0), 4000); };
+let dying = false;
+const bye = () => { if (dying) return; dying = true; [...rooms.keys()].forEach(markDirty); Promise.allSettled([flushRooms(), flush()]).then(() => process.exit(0)); setTimeout(() => process.exit(0), 8000); };
 process.on("SIGTERM", bye); process.on("SIGINT", bye);
 process.on("unhandledRejection", (e) => console.error("Необроблена помилка:", e));
 process.on("uncaughtException", (e) => console.error("Критична помилка:", e));
