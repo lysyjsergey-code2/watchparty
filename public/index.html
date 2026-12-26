@@ -353,6 +353,7 @@ var ws=null,roomCode=null,leaving=false,tries=0,myId=null,peers={};
 var vsrc="yt",vid=null,ifr=null,playing=false,curT=0,lastT=0,lastWall=0,hearing=false,hs=null,pending=null,pendT=null,jumpIgnore=0;
 function hashRoom(){var h=location.hash.slice(1).toUpperCase();return /^[A-Z0-9]{5}$/.test(h)?h:null}
 var EMO=["❤️","😂","😮","😢","🔥","👏","🥰","🍿"];
+var tabTouched=false; // поки людина сама не обрала вкладку: сам у кімнаті бачиш «Всі», удвох бачиш «Кімнату»
 var mode="login";var isAdmin=false;var tab="room";
 
 function show(s){["auth","lobby","room"].forEach(function(x){$(x).hidden=x!==s});if(s==="auth"){var ir=hashRoom();$("guestForm").hidden=!ir;$("gRoom").textContent=ir||"";var known=false;try{known=!!localStorage.getItem("wp_acc")||!!(localStorage.getItem("wp_name")&&!/\(гість\)$/.test(localStorage.getItem("wp_name")))}catch(e){}setMode(known?"login":"register")}if(window.PetUI&&typeof applyPetVis==="function")applyPetVis();window.scrollTo(0,0);if(s==="lobby"){renderLast();loadStats($("lsbox"),5)}}
@@ -420,7 +421,7 @@ $("code").addEventListener("input",function(){var n=normCode(this.value);if(this
 $("code").addEventListener("keydown",function(e){if(e.key==="Enter")$("jn").click()});
 $("jn").onclick=function(){var c=normCode($("code").value);if(!/^[A-Z0-9]{5}$/.test(c)){err("Невірний код","Код складається з 5 літер і цифр, наприклад K7M2X. Можна вставити й повне посилання на кімнату.");return}enter(c)};
 function renderLast(){var box=$("lastroom");box.innerHTML="";var c=null;try{c=localStorage.getItem("wp_last")}catch(e){}if(!/^[A-Z0-9]{5}$/.test(c||""))return;var btn=document.createElement("button");btn.className="ghost lastbtn";btn.innerHTML='<svg class="ic"><use href="#i-history"/></svg>';btn.appendChild(document.createTextNode("Повернутись до кімнати "+c));btn.onclick=function(){enter(c)};box.appendChild(btn)}
-function enter(code){try{localStorage.setItem("wp_last",code)}catch(e){}roomCode=code;leaving=false;tries=0;history.replaceState(null,"","#"+code);$("rc").textContent=code;$("log").innerHTML="";$("glog").innerHTML="";setTab("room");peers={};show("room");connect()}
+function enter(code){try{localStorage.setItem("wp_last",code)}catch(e){}roomCode=code;leaving=false;tries=0;history.replaceState(null,"","#"+code);$("rc").textContent=code;$("log").innerHTML="";$("glog").innerHTML="";setTab("room");peers={};tabTouched=false;show("room");connect()}
 $("leave").onclick=leaveRoom;
 function leaveRoom(){leaving=true;fullTop(false);TogetherUI.reset();if(ws)ws.close();stopVoice();clearInterval(hs);vid=null;ifr=null;vsrc="yt";$("sync").hidden=false;$("cd").hidden=true;$("player").innerHTML='<div class="empty">Встав посилання на відео. Для YouTube пауза, старт і перемотка синхронізуються в усіх.</div>';history.replaceState(null,"",location.pathname);show("lobby")}
 $("inv").onclick=function(){var u=location.origin+"/#"+roomCode;if(navigator.share&&/iPhone|iPad|Android/i.test(navigator.userAgent)){navigator.share({title:"WatchParty",text:"Дивимось разом? Заходь до мене в кімнату 🍿",url:u}).catch(function(){});return}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(function(){toast("✓ Посилання скопійовано")},function(){err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)})}else err("Не вдалося скопіювати","Скопіюй вручну з адресного рядка: "+u)};
@@ -444,8 +445,8 @@ function connect(){
 function who(){var n=Object.keys(peers).map(function(k){return peers[k]});$("who").textContent="Тут: ти"+(n.length?", "+n.join(", "):" (поки сам/сама — надішли запрошення)")}
 
 function onMsg(m){
- if(m.t==="welcome"){myId=m.you;isAdmin=!!m.admin;$("glog").innerHTML="";line("sys","","Тут пишуть усі, хто зараз на сайті. Не діліться особистим 🙂 Мурчик, Толік і Віка з позначкою 🤖 це боти. Клич на імʼя, відповідять.",$("glog"));(m.g||[]).forEach(function(x){gline(x.from,x.text,x.bot)});setOnline(m.online||0);peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();sys("Ти в кімнаті 🎉");if(m.video&&!m.video.playing&&m.video.time>20)sys("▶ Можна продовжити з "+Math.floor(m.video.time/60)+":"+String(Math.floor(m.video.time%60)).padStart(2,"0"));renderQ(m.queue||[]);if(m.cat)PetUI.setCatalog(m.cat);if(m.pet)PetUI.onServer({pet:m.pet,act:"sync"});if(m.video){loadVideo(m.video.id,m.video.src||"yt");setTimeout(function(){applyRemote(m.video)},2500)}}
- else if(m.t==="join"){peers[m.id]=m.name;who();sys(m.name+" приєднався(-лась) 👋");callPeer(m.id)}
+ if(m.t==="welcome"){myId=m.you;isAdmin=!!m.admin;$("glog").innerHTML="";line("sys","","Тут пишуть усі, хто зараз на сайті. Не діліться особистим 🙂 Мурчик, Толік і Віка з позначкою 🤖 це боти. Клич на імʼя, відповідять.",$("glog"));(m.g||[]).forEach(function(x){gline(x.from,x.text,x.bot)});setOnline(m.online||0);peers={};m.peers.forEach(function(p){peers[p.id]=p.name});who();if(!tabTouched)setTab(m.peers.length?"room":"global");sys("Ти в кімнаті 🎉");if(m.video&&!m.video.playing&&m.video.time>20)sys("▶ Можна продовжити з "+Math.floor(m.video.time/60)+":"+String(Math.floor(m.video.time%60)).padStart(2,"0"));renderQ(m.queue||[]);if(m.cat)PetUI.setCatalog(m.cat);if(m.pet)PetUI.onServer({pet:m.pet,act:"sync"});if(m.video){loadVideo(m.video.id,m.video.src||"yt");setTimeout(function(){applyRemote(m.video)},2500)}}
+ else if(m.t==="join"){peers[m.id]=m.name;who();if(!tabTouched&&!$("msg").value)setTab("room");sys(m.name+" приєднався(-лась) 👋");callPeer(m.id)}
  else if(m.t==="leave"){delete peers[m.id];who();sys(m.name+" вийшов(-ла)");closePeer(m.id)}
  else if(m.t==="load"){loadVideo(m.id,"yt");sys(m.play?"Наступне відео з черги ⏭":m.from+" вибрав(-ла) відео 🎬");if(m.play)setTimeout(function(){applyRemote({playing:true,time:0})},2500)}
  else if(m.t==="queue"){renderQ(m.q);if(m.note)sys(m.note)}
@@ -482,7 +483,7 @@ setInterval(function(){if(ws&&ws.readyState===1&&roomCode){wsend({t:"petget"});w
 // ---------- Чат і реакції ----------
 EMO.forEach(function(e){var b=document.createElement("button");b.textContent=e;b.onclick=function(){wsend({t:"emoji",e:e})};$("emojis").appendChild(b)});
 function setTab(t){tab=t;gtype();$("log").hidden=t!=="room";$("glog").hidden=t!=="global";$("tlog").hidden=t!=="top";$("mrow").hidden=t==="top";Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){b.classList.toggle("on",b.getAttribute("data-tab")===t)});if(t!=="top")$(t==="room"?"rdot":"gdot").hidden=true;$("msg").placeholder=t==="room"?"Повідомлення в кімнату…":"Повідомлення всім на сайті…";if(t==="top")loadStats($("tlog"),10)}
-Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){b.onclick=function(){setTab(b.getAttribute("data-tab"))}});
+Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){b.onclick=function(){tabTouched=true;setTab(b.getAttribute("data-tab"))}});
 function gtype(who){var e=$("gtyp");clearTimeout(gtype.t);e.textContent=who&&tab==="global"?who+" 🤖 друкує…":"";if(who)gtype.t=setTimeout(function(){e.textContent=""},8000)}
 function gline(name,text,bot){
  line(bot?"bot":name===myName?"mine":"",bot?name+" 🤖":name,text,$("glog"));

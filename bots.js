@@ -154,7 +154,8 @@ const wordsOf = (s) => norm(s).split(/[^a-zа-яіїєґʼ0-9😂🤣]+/u).filte
 function create(o) {
   const rnd = o.random || Math.random, later = o.later || ((f, ms) => setTimeout(f, ms)), now = o.now || Date.now;
   const bags = new Map(), lastHuman = [], waits = new Map();
-  let on = true, busyUntil = 0, idleTalks = 0, lastAny = now(), nextIdle = 0, gen = 0, quietUntil = 0, epoch = 0, replies = [];
+  const seen = new Map();
+  let hello = false, on = true, busyUntil = 0, idleTalks = 0, lastAny = -1e12, nextIdle = 0, gen = 0, quietUntil = 0, epoch = 0, replies = [];
   const plan = () => { nextIdle = now() + (3 + rnd() * 4) * 60000; };
   plan();
   // мішок: поки всі репліки не прозвучали, жодна не повторюється
@@ -210,7 +211,7 @@ function create(o) {
   return {
     // людина написала в загальний чат
     human(ch, name, text) {
-      const t = now(); lastAny = t; idleTalks = 0; plan();
+      const t = now(); lastAny = t; idleTalks = 0; hello = false; plan();
       if (!on) return null;
       gen++; // розмова ботів між собою замовкає, коли пише людина
       while (lastHuman.length && t - lastHuman[0].t > 120000) lastHuman.shift();
@@ -231,12 +232,20 @@ function create(o) {
     // викликається раз на кілька секунд; people — скільки живих людей на сайті
     tick(ch, people) {
       const t = now();
-      if (!on || !people || t < nextIdle || t < busyUntil || t < quietUntil || t - lastAny < 150000 || idleTalks >= 4) return false;
-      idleTalks++; plan();
+      if (!on || !people || t < nextIdle || t < busyUntil || t < quietUntil || (!hello && t - lastAny < 150000) || idleTalks >= 4) return false;
+      idleTalks++; hello = false; plan();
       const talk = pick("talk", TALKS), g = gen; let at = 500;
       for (const l of talk) { const text = l.slice(2); at += delay(text); say(ch, l[0], text, at, null, g); }
       busyUntil = t + at; lastAny = t + at; nextIdle += at;
       return true;
+    },
+    // хтось зайшов: якщо в чаті тихо, за кілька секунд починається розмова
+    arrive(key) {
+      const t = now(), was = seen.get(key) || -1e12; seen.set(key, t); if (seen.size > 3000) seen.clear();
+      if (t - was < 5 * 60000) return false;             // перепідключення не рахуємо
+      idleTalks = 0;
+      if (t < busyUntil || t < quietUntil || t - lastAny < 45000) return false;
+      nextIdle = t + 5000; hello = true; return true;
     },
     set(v) { on = !!v; gen++; return on; },
     get on() { return on; },

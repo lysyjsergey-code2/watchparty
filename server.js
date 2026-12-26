@@ -432,7 +432,7 @@ const botGlobal = {
   say: (who, text, to) => { gLog.push({ from: who, text, bot: 1 }); if (gLog.length > 100) gLog.shift(); allClients.forEach((c) => send(c, { t: "gchat", from: who, text, bot: 1, to: to || "" })); },
 };
 const botRoom = (room) => ({ typing: () => {}, say: (who, text) => all(room, { t: "chat", from: who, text, bot: 1 }) });
-setInterval(() => { const n = Date.now(); bots.tick(botGlobal, [...allClients].filter((c) => n - (c.hb || 0) < 60000).length); }, 10000);
+setInterval(() => { const n = Date.now(); bots.tick(botGlobal, [...allClients].filter((c) => n - (c.hb || 0) < 60000).length); }, 3000);
 
 // --- WebSocket ---
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 16384 });
@@ -473,6 +473,7 @@ wss.on("connection", async (ws, req) => {
     if (video.playing) video.time += (Date.now() - video.ts) / 1000;
   }
   send(me, { t: "welcome", you: me.id, name: me.name, peers: [...room.clients.values()].filter((c) => c !== me).map((c) => ({ id: c.id, name: c.name })), video, queue: room.queue, pet: petPub(room), cat: P.catalogPublic(), g: gLog.slice(-50), online: onlineN(), admin: ADMINS.has(me.key), guest: isGuest(me.key) });
+  bots.arrive(me.key);
   sendTg(room, me);
   others(room, me, { t: "join", id: me.id, name: me.name });
   allClients.forEach((c) => send(c, { t: "online", n: onlineN() }));
